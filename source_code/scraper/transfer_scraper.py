@@ -151,13 +151,13 @@ class TransferScraper:
 
         return None, None
 
-    def scrape_player_etv(self, player_name, team):
+    def scrape_player_etv(self, player_name, club):
         """
         Thu thập ETV của 1 cầu thủ.
         
-        Returns: dict với keys: player_name, team, transfer_value, etv_numeric, source_url
+        Returns: dict với keys: player_name, club, transfer_value, etv_numeric, source_url
         """
-        print(f"  🔍 Tìm {player_name} ({team})...", end=" ")
+        print(f"  🔍 Tìm {player_name} ({club})...", end=" ")
 
         url, html = self._search_player(player_name)
 
@@ -165,15 +165,13 @@ class TransferScraper:
             print("❌ Không tìm thấy")
             return {
                 "player_name": player_name,
-                "team": team,
+                "club": club,
                 "transfer_value": "N/a",
                 "etv_numeric": None,
                 "source_url": "N/a",
             }
 
         # Parse ETV từ HTML
-        soup = BeautifulSoup(html, "lxml")
-        
         etv_text = "N/a"
         etv_numeric = None
         
@@ -186,12 +184,12 @@ class TransferScraper:
         if etv_numeric:
             print(f"✅ {etv_text}")
         else:
-            print(f"⚠️ Không thể parse ETV từ nội dung trang")
+            print("⚠️ Không thể parse ETV từ nội dung trang")
             etv_text = "N/a"
 
         return {
             "player_name": player_name,
-            "team": team,
+            "club": club,
             "transfer_value": etv_text,
             "etv_numeric": etv_numeric,
             "source_url": url or "N/a",
@@ -199,13 +197,13 @@ class TransferScraper:
 
     def scrape_all_from_database(self):
         """
-        Thu thập ETV cho tất cả cầu thủ trong database song song bằng TheadPool.
+        Thu thập ETV cho tất cả cầu thủ trong database song song bằng ThreadPool.
         """
         import concurrent.futures
         from sys import stdout
 
         print("=" * 70)
-        print("💰 BẮT ĐẦU THU THẬP GIÁ CHUYỂN NHƯỢNG (SIÊU TỐC ĐỘ)")
+        print("💰 BẮT ĐẦU THU THẬP GIÁ CHUYỂN NHƯỢNG")
         print("=" * 70)
 
         with DatabaseManager() as db:
@@ -214,14 +212,12 @@ class TransferScraper:
 
             db.create_transfer_values_table()
 
-            # Hàm tải từng cầu thủ
             def _task(player_args):
                 name, club = player_args
                 return self.scrape_player_etv(name, club)
 
-            # Chạy song song tốc độ cao với 15 luồng
             completed = 0
-            with concurrent.futures.ThreadPoolExecutor(max_workers=15) as executor:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
                 futures = {executor.submit(_task, p): p for p in players}
                 for future in concurrent.futures.as_completed(futures):
                     result = future.result()
@@ -231,10 +227,9 @@ class TransferScraper:
                     stdout.write(f"\r  [Tiến độ] {completed}/{len(players)} cầu thủ... ")
                     stdout.flush()
 
-                    # Lưu ngay vào database
                     db.insert_transfer_value(
                         player_name=result["player_name"],
-                        club=result["team"], 
+                        club=result["club"],
                         transfer_value=result["transfer_value"],
                         etv_numeric=result["etv_numeric"],
                         source_url=result["source_url"],

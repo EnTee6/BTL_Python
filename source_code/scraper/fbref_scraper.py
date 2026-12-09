@@ -18,40 +18,33 @@ from database.db_manager import DatabaseManager
 
 COOKIES_PATH = os.path.join(BASE_DIR, "output", "fbref_cookies.pkl")
 
-# Mapping data-stat từ FBRef thành tên cột của user
+# Mapping data-stat từ FBRef sang tên cột chuẩn (canonical schema)
 COLUMN_MAPPING = {
     'player': 'player_name',
-    'team': 'club',          # Ở bảng tổng, trang web gọi là 'team' or 'squad'
+    'team': 'club',
     'squad': 'club',
+    'nationality': 'nationality',
     'position': 'position',
     'age': 'age',
-    'birth_year': 'birth_year',
-    'games': 'matches_played',
-    'minutes': 'minutes_played',
-    'goals': 'goals',
-    'assists': 'assists',
-    'goals_assists': 'goals_assists',
-    'goals_pens': 'goals_no_penalty',
-    'pens_made': 'penalties',
-    'pens_att': 'penalties_attempted',
-    'xg': 'xg',
-    'npxg': 'npxg',
-    'xg_assist': 'xa',
-    'npxg_xg_assist': 'npxg_xa',
-    'shots_on_target': 'shots_on_target'
+    'games': 'standard_games',
+    'games_starts': 'standard_games_starts',
+    'minutes': 'standard_minutes',
+    'goals': 'standard_goals',
+    'assists': 'standard_assists',
+    'goals_assists': 'standard_goals_assists',
+    'goals_pens': 'standard_goals_pens',
+    'pens_made': 'standard_pens_made',
+    'pens_att': 'standard_pens_att',
+    'shots': 'shooting_shots',
+    'shots_on_target': 'shooting_shots_on_target',
 }
 
-EXPECTED_COLUMNS = list(set(COLUMN_MAPPING.values()))
-EXPECTED_COLUMNS.insert(0, 'id') # Để tạo bảng theo thứ tự
-if 'id' in EXPECTED_COLUMNS:
-    EXPECTED_COLUMNS.remove('id')
-    
-# Cố định thứ tự cột cho DB
 FINAL_COLUMNS = [
-    'player_name', 'club', 'position', 'age', 'birth_year',
-    'matches_played', 'minutes_played', 'goals', 'assists', 'goals_assists',
-    'goals_no_penalty', 'penalties', 'penalties_attempted',
-    'npxg', 'npxg_xa', 'xg', 'xa', 'shots_on_target'
+    'player_name', 'club', 'nationality', 'position', 'age',
+    'standard_games', 'standard_games_starts', 'standard_minutes',
+    'standard_goals', 'standard_assists', 'standard_goals_assists',
+    'standard_goals_pens', 'standard_pens_made', 'standard_pens_att',
+    'shooting_shots', 'shooting_shots_on_target'
 ]
 
 class FBRefScraper:
@@ -230,7 +223,7 @@ class FBRefScraper:
                     target_col = COLUMN_MAPPING[stat_name]
                     # Format
                     if val == "": val = "N/a"
-                    if target_col == 'minutes_played' and val != "N/a":
+                    if target_col == 'standard_minutes' and val != "N/a":
                         val = val.replace(",", "")
                     self.players_data[player_name][target_col] = val
                     
@@ -245,12 +238,11 @@ class FBRefScraper:
         print(" THU THAP DU LIEU TONG THE NGOAI HANG ANH 24/25")
         print("=" * 70)
         
-        # Bỏ qua cào nếu đã có sẵn dữ liệu trong DB (giúp user ko bao giờ gặp CAPTCHA nếu chạy lại chương trình)
+        # Bỏ qua cào nếu đã có sẵn dữ liệu trong DB
         with DatabaseManager() as db:
             try:
                 if len(db.get_player_names_and_teams()) > 200:
                     print("✅ THÔNG BÁO: PHÁT HIỆN DỮ LIỆU ĐÃ CÓ SẴN TRONG CƠ SỞ DỮ LIỆU!")
-                    print("✅ Bỏ qua bước cào dữ liệu FBRef để tiết kiệm thời gian và tránh CAPTCHA.")
                     return
             except Exception:
                 pass
@@ -267,12 +259,11 @@ class FBRefScraper:
         if html_sho:
             self.extract_table(html_sho, "stats_shooting")
 
-        # Loc cau thu > 90 phut
+        # Lọc cầu thủ > 90 phút
         final_list = []
         for name, data in self.players_data.items():
-            mins = data.get('minutes_played', '0')
+            mins = data.get('standard_minutes', '0')
             if mins != 'N/a' and str(mins).isdigit() and int(mins) > MIN_MINUTES_PLAYED:
-                # Dien N/a cho cot thieu
                 for col in FINAL_COLUMNS:
                     if col not in data:
                         data[col] = "N/a"
@@ -280,11 +271,9 @@ class FBRefScraper:
                 
         print(f"\n  [KET QUA] Tong cong {len(final_list)} cau thu (sau khi loc >90 phut)")
         
-        # Luu DB
+        # Lưu DB
         if final_list:
             with DatabaseManager() as db:
-                # Xóa bảng cũ để làm cấu trúc mớii
-                db._execute_query("DROP TABLE IF EXISTS player_stats")
                 db.create_player_stats_table(FINAL_COLUMNS)
                 db.insert_player_stats(final_list, FINAL_COLUMNS)
                 print(f"  [DB] Da ghi {len(final_list)} cau thu vao SQLite!")

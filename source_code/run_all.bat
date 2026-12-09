@@ -1,27 +1,19 @@
 @echo off
-set PYTHON_CMD="C:\Users\ADMIN\AppData\Local\Python\pythoncore-3.14-64\python.exe"
+setlocal
 
-echo Dang khoi dong he thong bang Python cuc bo...
-%PYTHON_CMD% run.py
-pause
-echo.
-echo Dang chay Mo hinh Phan cum ^& PCA (analysis/clustering.py)...
-%PYTHON_CMD% analysis/clustering.py
-echo.
+where python >nul 2>nul
+if %errorlevel%==0 (
+    set PYTHON_CMD=python
+) else (
+    set PYTHON_CMD=py -3
+)
 
-echo ====================================================================
-echo [3] HOAN TAT PHAN TICH - KET QUA DA DUOC LUU
-echo ====================================================================
-echo Toan bo file CSV va Bieu do da duoc luu trong thu muc: output/
+echo Running EPL 2024-2025 Analysis Pipeline with %PYTHON_CMD%...
+%PYTHON_CMD% run.py --skip-scrape
 echo.
-
-echo [4] KHOI DONG API SERVER
-echo Dang mo Flask REST API tren mot cua so dong lenh rieng...
-start "EPL 2024 API Server" cmd /k "%PYTHON_CMD% api/app.py"
-
+echo Starting Flask API server in a new window...
+start "EPL 2024-2025 API Server" cmd /k "%PYTHON_CMD% api/app.py"
 echo.
-echo Da khoi dong API Server thanh cong. Hien tai ban co the tra cuu thong qua CLI.
-echo Cu phap tra cuu mau (Ghi de duong dan python cuc bo): 
-echo %PYTHON_CMD% api/lookup.py --name "Mohamed Salah" --export
-echo.
+echo Example lookup command:
+echo   %PYTHON_CMD% api/lookup.py --name "Mohamed Salah" --export
 pause

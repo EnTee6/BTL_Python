@@ -1,0 +1,5 @@
+{
+  "name": "EPL 2024-2025 Dataset Analytics",
+  "description": "Ứng dụng theo dõi, kiểm tra chất lượng và phân tích dữ liệu cầu thủ Ngoại Hạng Anh 2024-2025: tra cứu & so sánh cầu thủ, thống kê đội bóng, định giá chuyển nhượng, phân cụm K-Means & PCA 2D/3D tương tác, và nhập mở rộng CSV/JSON.",
+  "requestFramePermissions": []
+}

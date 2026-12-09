@@ -1,207 +1,119 @@
 """
-statistics.py - Phân tích thống kê cầu thủ theo đội
-Phần III.1
-
-Chức năng:
-1. Tính trung vị, trung bình, độ lệch chuẩn của mỗi chỉ số cho mỗi đội
-2. Tìm đội có chỉ số cao nhất ở mỗi chỉ số
-3. Đánh giá đội có phong độ tốt nhất
-
-Kết quả: 
-- output/team_statistics.csv
-- output/best_teams_per_stat.csv
+statistics.py - Phân tích thống kê cầu thủ theo đội (đã chuẩn hoá schema).
 """
+
+from __future__ import annotations
 
 import os
 import sys
 
-import numpy as np
 import pandas as pd
 
-# Thêm thư mục gốc vào path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import OUTPUT_DIR
 from database.db_manager import DatabaseManager
+from utils.data_cleaning import build_clean_dataframe
+
+KEY_ATTACK_STATS = [
+    "standard_goals",
+    "standard_assists",
+    "standard_goals_assists",
+    "standard_goals_per90",
+    "shooting_shots_on_target",
+    "playing_time_plus_minus_per90",
+]
 
 
 def load_data():
-    """Tải dữ liệu cầu thủ từ database và chuyển thành DataFrame."""
     with DatabaseManager() as db:
-        players = db.get_all_players()
-
+        players = db.get_all_players(normalized=True)
     if not players:
-        print("❌ Không có dữ liệu trong database!")
-        return None
-
-    df = pd.DataFrame(players)
-    print(f"📋 Đã tải {len(df)} cầu thủ từ database")
-    return df
-
-
-def get_numeric_columns(df):
-    """Tìm các cột có thể chuyển thành số."""
-    numeric_cols = []
-    exclude_cols = {"id", "player_name", "club", "position", "nationality",
-                    "transfer_value", "source_url", "etv_currency", "birth_year", "age"}
-
-    for col in df.columns:
-        if col in exclude_cols:
-            continue
-        # Thử chuyển thành số
-        temp = df[col].replace(["N/a", "", "--", "N/A"], np.nan)
-        temp = temp.apply(lambda x: str(x).replace(",", "") if pd.notna(x) else x)
-        try:
-            converted = pd.to_numeric(temp, errors="coerce")
-            # Chỉ giữ cột có ít nhất 20% giá trị hợp lệ
-            if converted.notna().mean() > 0.2:
-                numeric_cols.append(col)
-        except Exception:
-            continue
-
-    return numeric_cols
+        print("[ERROR] Không có dữ liệu trong database.")
+        return None, []
+    df, numeric_cols = build_clean_dataframe(players, include_age=False, min_valid_ratio=0.2)
+    print(f"[INFO] Đã tải {len(df)} cầu thủ với {len(numeric_cols)} chỉ số hợp lệ")
+    return df, numeric_cols
 
 
-def prepare_numeric_df(df, numeric_cols):
-    """Chuyển các cột thành kiểu số."""
-    df_numeric = df[["player_name", "club"] + numeric_cols].copy()
-
-    for col in numeric_cols:
-        df_numeric[col] = df_numeric[col].replace(["N/a", "", "--", "N/A"], np.nan)
-        df_numeric[col] = df_numeric[col].apply(
-            lambda x: str(x).replace(",", "") if pd.notna(x) else x
-        )
-        df_numeric[col] = pd.to_numeric(df_numeric[col], errors="coerce")
-
-    return df_numeric
-
-
-def calculate_team_statistics(df_numeric, numeric_cols):
-    """
-    Tính trung vị, trung bình, độ lệch chuẩn của mỗi chỉ số cho mỗi đội.
-    
-    Returns: DataFrame với multi-level columns (stat, metric)
-    """
+def calculate_team_statistics(df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
     results = []
-
-    teams = df_numeric["club"].unique()
-    print(f"\n📊 Tính thống kê cho {len(teams)} đội...")
-
-    for team in sorted(teams):
-        team_data = df_numeric[df_numeric["club"] == team]
+    for team in sorted(df["club"].dropna().unique()):
+        team_data = df[df["club"] == team]
         team_stats = {"club": team, "num_players": len(team_data)}
 
         for col in numeric_cols:
             values = team_data[col].dropna()
             if len(values) > 0:
-                team_stats[f"{col}_mean"] = round(values.mean(), 2)
-                team_stats[f"{col}_median"] = round(values.median(), 2)
-                team_stats[f"{col}_std"] = round(values.std(), 2)
+                team_stats[f"{col}_mean"] = round(float(values.mean()), 2)
+                team_stats[f"{col}_median"] = round(float(values.median()), 2)
+                team_stats[f"{col}_std"] = round(float(values.std(ddof=1)) if len(values) > 1 else 0.0, 2)
             else:
-                team_stats[f"{col}_mean"] = "N/a"
-                team_stats[f"{col}_median"] = "N/a"
-                team_stats[f"{col}_std"] = "N/a"
-
+                team_stats[f"{col}_mean"] = None
+                team_stats[f"{col}_median"] = None
+                team_stats[f"{col}_std"] = None
         results.append(team_stats)
-
     return pd.DataFrame(results)
 
 
-def find_best_teams(stats_df, numeric_cols):
-    """
-    Tìm đội có điểm số cao nhất ở mỗi chỉ số (dựa trên mean).
-    
-    Returns: DataFrame với mỗi hàng là 1 chỉ số và đội tốt nhất
-    """
+def find_best_teams(stats_df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
     best_teams = []
-
     for col in numeric_cols:
         mean_col = f"{col}_mean"
-        if mean_col in stats_df.columns:
-            # Chuyển sang số
-            temp = pd.to_numeric(stats_df[mean_col], errors="coerce")
-            if temp.notna().any():
-                best_idx = temp.idxmax()
-                best_teams.append({
+        if mean_col not in stats_df.columns:
+            continue
+        series = pd.to_numeric(stats_df[mean_col], errors="coerce")
+        if series.notna().any():
+            best_idx = series.idxmax()
+            best_teams.append(
+                {
                     "statistic": col,
                     "best_team": stats_df.loc[best_idx, "club"],
                     "best_value": stats_df.loc[best_idx, mean_col],
-                })
-
+                }
+            )
     return pd.DataFrame(best_teams)
 
 
-def evaluate_best_team(best_teams_df, stats_df):
-    """
-    Đánh giá đội có phong độ tốt nhất dựa trên số lần dẫn đầu các chỉ số.
-    """
-    print("\n" + "=" * 70)
-    print("🏆 ĐÁNH GIÁ ĐỘI BÓNG CÓ PHONG ĐỘ TỐT NHẤT")
-    print("=" * 70)
-
+def evaluate_best_team(best_teams_df: pd.DataFrame, stats_df: pd.DataFrame) -> str | None:
     if best_teams_df.empty:
-        print("Không thể đánh giá vì thiếu dữ liệu")
+        print("[WARN] Không đủ dữ liệu để đánh giá đội dẫn đầu.")
         return None
 
-    # Đếm số lần mỗi đội dẫn đầu
+    unique_clubs = stats_df["club"].nunique()
+    if unique_clubs < 2:
+        only_club = stats_df["club"].iloc[0]
+        print(
+            f"\n[NOTE] Dataset hiện chỉ chứa 1 CLB ({only_club}). "
+            "Cần nạp thêm các CLB khác để so sánh xếp hạng toàn giải."
+        )
+        return only_club
+
     team_wins = best_teams_df["best_team"].value_counts()
-
-    print("\n📊 Số chỉ số dẫn đầu theo đội:")
+    print("\nSố chỉ số dẫn đầu theo CLB:")
     for team, count in team_wins.items():
-        print(f"  {team}: {count} chỉ số")
+        print(f"  - {team}: {count} chỉ số")
 
-    # Đội dẫn đầu nhiều nhất
-    best_team = team_wins.index[0]
-    print(f"\n🏅 Đội có phong độ tốt nhất: {best_team}")
-    print(f"   Dẫn đầu {team_wins.iloc[0]} chỉ số")
+    relevant = best_teams_df[best_teams_df["statistic"].isin(KEY_ATTACK_STATS)]
+    if not relevant.empty:
+        print("\nNhóm chỉ số Tấn công & Tác động:")
+        for _, row in relevant.iterrows():
+            print(f"  - {row['statistic']}: {row['best_team']} ({row['best_value']})")
 
-    # Nhóm các chỉ số quan trọng
-    attack_stats = ["goals", "assists", "goals_assists", "xg", "npxg", "xa"]
-
-    for stats, category, label in [
-        (attack_stats, "Tấn công & Hiệu suất", "⚽"),
-    ]:
-        relevant = best_teams_df[best_teams_df["statistic"].isin(stats)]
-        if not relevant.empty:
-            print(f"\n{label} {category}:")
-            for _, row in relevant.iterrows():
-                print(f"  {row['statistic']}: {row['best_team']} ({row['best_value']})")
-
-    return best_team
+    return str(team_wins.index[0])
 
 
 def main():
-    """Chạy phân tích thống kê."""
-    # Tải dữ liệu
-    df = load_data()
-    if df is None:
-        return
+    df, numeric_cols = load_data()
+    if df is None or df.empty:
+        return None
 
-    # Tìm cột số
-    numeric_cols = get_numeric_columns(df)
-    print(f"📊 Tìm thấy {len(numeric_cols)} chỉ số dạng số")
-
-    # Chuẩn bị DataFrame số
-    df_numeric = prepare_numeric_df(df, numeric_cols)
-
-    # Tính thống kê theo đội
-    stats_df = calculate_team_statistics(df_numeric, numeric_cols)
-
-    # Lưu file CSV
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-
-    stats_path = os.path.join(OUTPUT_DIR, "team_statistics.csv")
-    stats_df.to_csv(stats_path, index=False, encoding="utf-8-sig")
-    print(f"\n📁 Đã lưu thống kê: {stats_path}")
-
-    # Tìm đội tốt nhất mỗi chỉ số
+    stats_df = calculate_team_statistics(df, numeric_cols)
     best_teams_df = find_best_teams(stats_df, numeric_cols)
-    best_path = os.path.join(OUTPUT_DIR, "best_teams_per_stat.csv")
-    best_teams_df.to_csv(best_path, index=False, encoding="utf-8-sig")
-    print(f"📁 Đã lưu đội tốt nhất: {best_path}")
 
-    # Đánh giá tổng hợp
-    best_team = evaluate_best_team(best_teams_df, stats_df)
-
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    stats_df.to_csv(os.path.join(OUTPUT_DIR, "team_statistics.csv"), index=False, encoding="utf-8-sig")
+    best_teams_df.to_csv(os.path.join(OUTPUT_DIR, "best_teams_per_stat.csv"), index=False, encoding="utf-8-sig")
+    evaluate_best_team(best_teams_df, stats_df)
     return stats_df, best_teams_df
 
 
