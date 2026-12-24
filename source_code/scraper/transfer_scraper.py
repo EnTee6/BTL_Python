@@ -89,6 +89,7 @@ RANGE_SEPARATOR = re.compile(r"^(?:[–—−-]|to\b)", re.IGNORECASE)
 OTHER_VALUE_LABEL = re.compile(r"\b(?:ETV Range|(?:transfer|loan) fee)\b", re.IGNORECASE)
 
 CONTENT_BOUNDARIES = {"[document]", "body", "main", "section", "article", "header", "dl"}
+LABEL_FIRST_WRAPPERS = {None, "abbr", "b", "dt", "em", "i", "small", "span", "strong"}
 OTHER_SECTIONS = {"transfer history", "transfer news", "similar players", "team-mates", "teammates", "latest news"}
 
 
@@ -98,9 +99,11 @@ def _node_text(node):
     return node.get_text(" ", strip=True) if isinstance(node, Tag) else str(node).strip()
 
 
-def _adjacent_content(node, *, before):
+def _adjacent_content(node, *, before, within_label_block=False):
     """Find the neighboring content, climbing through wrappers only while the side is empty."""
     while node is not None and node.name not in CONTENT_BOUNDARIES:
+        if within_label_block and node.name not in LABEL_FIRST_WRAPPERS:
+            break
         siblings = node.previous_siblings if before else node.next_siblings
         for sibling in siblings:
             text = _node_text(sibling)
@@ -111,7 +114,8 @@ def _adjacent_content(node, *, before):
 
 
 def _nearby_etv_amount(label, *, before):
-    node, text = _adjacent_content(label, before=before)
+    # A label-first amount belongs in the same block or definition-list entry.
+    node, text = _adjacent_content(label, before=before, within_label_block=not before)
     if not AMOUNT_ONLY.fullmatch(text):
         return None
 

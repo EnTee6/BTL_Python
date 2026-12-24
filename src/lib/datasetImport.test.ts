@@ -67,6 +67,25 @@ test('replace normalizes only incoming rows, not the old dataset', () => {
   assert.equal(replaced.etv_numeric, null);
   assert.equal(replaced.standard_goals, 0);
 });
+
+test('replace rejects repeated player-club keys while merge keeps consecutive updates', () => {
+  const preview = parseUploadedDataset('duplicate.csv', [
+    'name,team,goals',
+    'Mohamed Salah,Liverpool,29',
+    'Mohamed Salah,Other,2',
+    'mohamed salah,liverpool,30',
+  ].join('\n'));
+  assert.match(preview.replaceError ?? '', /mohamed salah.*liverpool/i);
+  assert.throws(() => applyDatasetImport([], preview.records, 'replace'), /mohamed salah.*liverpool/i);
+  assert.equal(preview.error, undefined);
+  const [updated, other] = applyDatasetImport([], preview.records, 'merge');
+  assert.equal(updated.standard_goals, 30);
+  assert.equal(other.club, 'Other');
+  assert.equal(parseUploadedDataset('clubs.csv', [
+    'name,team', 'Mohamed Salah,Liverpool', 'Mohamed Salah,Other',
+  ].join('\n')).replaceError, undefined);
+});
+
 const rateFixture = normalizePlayerRecord({
   name: 'Mohamed Salah', club: 'Liverpool', minutes: 2700, goals: 29, assists: 18, penalties: 9,
   goals_no_penalty: 20, standard_goals_per90: 0.97, standard_assists_per90: 0.6,
@@ -121,17 +140,34 @@ test('merge recalculates rates that use standard minutes and respects separate m
   assert.equal(timeEdited.playing_time_plus_minus_per90, 3);
 });
 
-test('merge replaces stale aggregates and rates when their CSV inputs change', () => {
+test('merge uses the supplied goals and assists total to refresh the corresponding rate', () => {
   const csv = [
     'name,team,goals,goals_assists,goals_no_penalty,standard_goals_per90,standard_goals_assists_per90,standard_goals_pens_per90',
-    'Mohamed Salah,Liverpool,30,47,20,0.97,1.57,0.67',
+    'Mohamed Salah,Liverpool,30,49,20,0.97,1.57,0.67',
   ].join('\n');
   const [edited] = applyDatasetImport([rateFixture], parseUploadedDataset('full.csv', csv).records, 'merge');
-  assert.equal(edited.standard_goals_assists, 48);
+  assert.equal(edited.standard_goals_assists, 49);
   assert.equal(edited.standard_goals_pens, 21);
   assert.equal(edited.standard_goals_per90, 1);
-  assert.equal(edited.standard_goals_assists_per90, 1.6);
+  assert.equal(edited.standard_goals_assists_per90, 1.63);
   assert.equal(edited.standard_goals_pens_per90, 0.7);
+});
+
+test('merge distinguishes an explicit missing goal contribution total from a blank cell', () => {
+  const header = 'name,team,goals,goals_assists';
+  const row = 'Mohamed Salah,Liverpool,30,';
+  const [cleared] = applyDatasetImport(
+    [rateFixture], parseUploadedDataset('clear.csv', `${header}\n${row}N/a`).records, 'merge',
+  );
+  assert.equal(cleared.standard_goals_assists, null);
+  assert.equal(cleared.standard_goals_assists_per90, null);
+  assert.equal(normalizePlayerRecord(cleared).standard_goals_assists, null);
+
+  const [recalculated] = applyDatasetImport(
+    [rateFixture], parseUploadedDataset('blank.csv', `${header}\n${row}`).records, 'merge',
+  );
+  assert.equal(recalculated.standard_goals_assists, 48);
+  assert.equal(recalculated.standard_goals_assists_per90, 1.6);
 });
 
 test('merge preserves blank cells and standalone rates, and clears rates with missing inputs', () => {

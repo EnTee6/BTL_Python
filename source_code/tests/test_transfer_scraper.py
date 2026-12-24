@@ -68,6 +68,19 @@ class ProfileETVTests(unittest.TestCase):
         """
         self.assertIsNone(extract_profile_etv(html))
 
+    def test_empty_label_block_does_not_read_a_price_from_the_next_block(self):
+        html = """
+        <main><h1>Sample Forward</h1>
+          <div><span>ETV</span></div>
+          <div>€80M</div><div>Transfer fee</div>
+        </main>
+        """
+        self.assertIsNone(extract_profile_etv(html))
+
+    def test_label_first_amount_within_the_same_block_is_valid(self):
+        html = "<div><span><b>Current ETV</b></span><strong>€32M</strong></div>"
+        self.assertEqual(extract_profile_etv(html), ("€32M", 32_000_000))
+
     def test_conflicting_explicit_values_are_unavailable(self):
         html = "<p>Current ETV: €32M</p><p>Current ETV: €55M</p>"
         self.assertIsNone(extract_profile_etv(html))

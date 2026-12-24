@@ -25,6 +25,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose }) => {
 
   if (!open) return null;
 
+  const previewError = preview?.error ?? (mode === 'replace' ? preview?.replaceError : undefined);
+
   const handleContent = (name: string, text: string) => {
     setSourceName(name);
     const parsed = parseUploadedDataset(name, text);
@@ -79,7 +81,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose }) => {
   };
 
   const handleConfirm = () => {
-    if (!preview || preview.validCount === 0) return;
+    if (!preview || previewError || preview.validCount === 0) return;
     importPlayers(preview.records, mode, sourceName || 'Tệp nhập thủ công');
     setPreview(null);
     setRawText('');
@@ -223,10 +225,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose }) => {
         {/* Validation Preview */}
         {preview && (
           <div className="mt-4 rounded-xl border border-[#382054] bg-[#1E0D30] p-4">
-            {preview.error ? (
+            {previewError ? (
               <div className="flex items-start gap-2.5 text-xs text-[#FF2882]">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{preview.error}</span>
+                <span>{previewError}</span>
               </div>
             ) : (
               <div className="space-y-3">
@@ -294,7 +296,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({ open, onClose }) => {
           </button>
           <button
             type="button"
-            disabled={!preview || Boolean(preview.error) || preview.validCount === 0}
+            disabled={!preview || Boolean(previewError) || preview.validCount === 0}
             onClick={handleConfirm}
             className="rounded-lg bg-[#00FF87] px-5 py-2 text-xs font-semibold text-[#140821] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >

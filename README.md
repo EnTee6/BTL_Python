@@ -80,12 +80,14 @@ Khi Flask dừng, web vẫn cho phép tra cứu cầu thủ, nhập và kiểm t
 - **Phân cụm và PCA** với số cụm K có thể chọn, biểu đồ Elbow và Silhouette,
   cùng chế độ xem PCA 2D và 3D khi đủ đặc trưng.
 - **Quản lý dữ liệu** qua kiểm tra độ đầy đủ, lịch sử nhập và tùy chọn trộn hoặc
-  thay thế dữ liệu bằng CSV/JSON. Khi trộn, khóa là tên và CLB; cột vắng mặt hoặc
-  ô trống giữ giá trị cũ, `N/a` (CSV) hoặc `null` (JSON) ghi nhận thiếu. Tổng
-  bàn thắng + kiến tạo được tính lại khi một thành phần thay đổi mà tệp không ghi
-  tổng mới. Các cột
-  thống kê nhập nguyên từ nguồn (ví dụ tỷ lệ trên 90 phút) không tự bị ghi đè.
-  Thay thế không giữ lại bản ghi hay cột cũ.
+  thay thế dữ liệu bằng CSV/JSON. Khi trộn, khóa là tên và CLB. Cột vắng mặt
+  hoặc ô trống giữ giá trị cũ, còn `N/a` (CSV) hoặc `null` (JSON) ghi nhận
+  giá trị thiếu. Tổng bàn thắng + kiến tạo được giữ theo tệp nếu có giá trị
+  nhập rõ ràng. Nếu cột tổng vắng mặt hoặc để trống, hệ thống tính lại tổng
+  khi bàn thắng hoặc kiến tạo thay đổi. Các chỉ số trên 90 phút có công thức
+  được tính lại khi số liệu dùng trong công thức hoặc số phút tương ứng thay
+  đổi. Chế độ thay thế chỉ dùng dữ liệu trong tệp mới và báo lỗi ở bước xem
+  trước nếu có nhiều dòng cùng tên cầu thủ và CLB.
 
 Để tra cứu qua CLI khi Flask đang chạy, dùng `python source_code/api/lookup.py --name Salah --club Liverpool`. Hai bộ lọc được kết hợp; có thể thêm `--export` để lưu các dòng khớp. Không tìm thấy kết quả không phải lỗi hệ thống; khi API không sử dụng được, CLI trả mã khác 0.
 
@@ -99,6 +101,11 @@ Bộ dữ liệu mặc định giữ bản ghi có **hơn 90 phút thi đấu t�
 - [Tệp nhãn ETV](source_code/data/footballtransfers_etv_2024-25.csv) lưu giá trị
   bằng EUR, ngày công bố và đường dẫn bài nguồn. Bản ghi chưa xác minh được ETV
   để trống.
+
+Bộ thu thập FootballTransfers tìm giá trị đơn gắn với nhãn `ETV` trên hồ sơ
+cầu thủ, bỏ qua khoảng ETV và phí chuyển nhượng. Nếu thiếu ETV hoặc có các
+giá trị mâu thuẫn, kết quả là `N/a`. Truy cập trực tiếp có thể trả HTTP 403.
+Để tái tạo kết quả phân tích, dùng dữ liệu đi kèm và chạy với `--skip-scrape`.
 
 | Lệnh chạy từ thư mục gốc | Khi nào dùng |
 |---|---|

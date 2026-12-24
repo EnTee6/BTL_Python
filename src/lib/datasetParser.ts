@@ -171,9 +171,10 @@ export function normalizePlayerRecord(raw: InputRow, fallbackIndex = 0): PlayerR
     record.transfer_value = formatEuroShort(record.etv_numeric);
   }
 
-  // Fill derived standard_goals_assists if missing
+  // Derive the total only when the source did not supply it.
+  const total = mapped.standard_goals_assists;
   if (
-    (record.standard_goals_assists === undefined || record.standard_goals_assists === null) &&
+    (total === undefined || (typeof total === 'string' && !total.trim())) &&
     typeof record.standard_goals === 'number' &&
     typeof record.standard_assists === 'number'
   ) {
@@ -207,9 +208,10 @@ function refreshPer90Stats(merged: PlayerRecord, previous: PlayerRecord, patch: 
   const assists = merged.standard_assists;
   const penalties = merged.standard_pens_made;
 
-  if ((changed('standard_goals') || changed('standard_assists')) &&
-      typeof goals === 'number' && typeof assists === 'number') {
-    merged.standard_goals_assists = goals + assists;
+  if (!('standard_goals_assists' in patch) && (changed('standard_goals') || changed('standard_assists'))) {
+    merged.standard_goals_assists = typeof goals === 'number' && typeof assists === 'number'
+      ? goals + assists
+      : null;
   }
 
   if (changed('standard_goals') || changed('standard_pens_made')) {
@@ -241,13 +243,28 @@ function refreshPer90Stats(merged: PlayerRecord, previous: PlayerRecord, patch: 
   }
 }
 
+function getReplaceError(players: PlayerRecord[]): string | undefined {
+  const seen = new Set<string>();
+  for (const player of players) {
+    if (seen.has(player.id)) {
+      return `Bản ghi trùng tên cầu thủ và CLB: ${player.player_name} (${player.club}). Hãy giữ một dòng cho mỗi cặp trước khi thay thế dữ liệu.`;
+    }
+    seen.add(player.id);
+  }
+}
+
 /** Merge only fields present in this upload, never defaults manufactured by normalization. */
 export function applyDatasetImport(
   current: PlayerRecord[],
   rows: InputRow[],
   mode: 'merge' | 'replace',
 ): PlayerRecord[] {
-  if (mode === 'replace') return rows.map((row, index) => normalizePlayerRecord(row, index));
+  if (mode === 'replace') {
+    const players = rows.map((row, index) => normalizePlayerRecord(row, index));
+    const error = getReplaceError(players);
+    if (error) throw new Error(error);
+    return players;
+  }
 
   const byId = new Map(current.map((p) => [p.id, p]));
   for (const [index, row] of rows.entries()) {
@@ -264,10 +281,6 @@ export function applyDatasetImport(
       if (typeof patch[key] === 'string' && !(patch[key] as string).trim()) delete patch[key];
     }
     const combined: InputRow = { ...previous, ...patch };
-    // Preserve an aggregate explicitly supplied by the source when a component is unavailable.
-    if (('standard_goals' in patch || 'standard_assists' in patch) && !('standard_goals_assists' in patch)) {
-      combined.standard_goals_assists = null;
-    }
     // A new ETV in one representation invalidates its old counterpart.
     if ('transfer_value' in patch && !('etv_numeric' in patch)) combined.etv_numeric = null;
     if ('etv_numeric' in patch && !('transfer_value' in patch)) combined.transfer_value = null;
@@ -359,6 +372,7 @@ export interface ParsedImportPreview {
   detectedClubs: string[];
   validEtvCount: number;
   error?: string;
+  replaceError?: string;
 }
 
 export function parseUploadedDataset(fileName: string, content: string): ParsedImportPreview {
@@ -451,6 +465,7 @@ export function parseUploadedDataset(fileName: string, content: string): ParsedI
       mappedAliases: Array.from(aliasMap.entries()).map(([from, to]) => ({ from, to })),
       detectedClubs,
       validEtvCount,
+      replaceError: getReplaceError(records),
     };
   } catch (err) {
     return {
