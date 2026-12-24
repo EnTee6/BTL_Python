@@ -108,10 +108,27 @@ class ProfileETVTests(unittest.TestCase):
         """
         self.assertIsNone(extract_profile_etv(html))
 
+    def test_etv_with_an_explanation_and_missing_value_rejects_the_previous_price(self):
+        for valuation in (
+            "<div><span>ETV</span><div>About the valuation model</div></div><div><span>N/a</span></div>",
+            '<div><span>ETV</span><span role="tooltip">About the valuation model</span><span>N/a</span></div>',
+        ):
+            with self.subTest(valuation=valuation):
+                html = f"""
+                <main><h1>Sample Forward</h1>
+                  <div class="transfer-fee"><strong>€80M</strong></div>
+                  <div class="valuation">{valuation}</div>
+                </main>
+                """
+                self.assertIsNone(extract_profile_etv(html))
+
     def test_missing_value_outside_the_etv_card_does_not_hide_its_price(self):
         html = """
         <main><h1>Sample Forward</h1>
-          <div class="valuation"><div>€32M</div><div><span>ETV</span></div></div>
+          <div class="valuation">
+            <div>€32M</div>
+            <div><span>ETV</span><div>About the valuation model</div></div>
+          </div>
           <div class="unrelated"><span>N/a</span></div>
         </main>
         """

@@ -157,12 +157,18 @@ def extract_profile_etv(html):
         if inline:
             amounts = [inline[1]]
         elif LABEL_ONLY.fullmatch(text):
-            _, following = _adjacent_content(node, before=False, within_label_block=True)
-            if not following:
+            following_node, following = _adjacent_content(node, before=False, within_label_block=True)
+            if not (
+                MISSING_ETV_ONLY.fullmatch(following)
+                or AMOUNT_ONLY.fullmatch(following)
+                or RANGE_SEPARATOR.match(following)
+                or OTHER_VALUE_LABEL.search(following)
+            ):
                 previous, amount = _adjacent_content(node, before=True)
                 if previous is not None and AMOUNT_ONLY.fullmatch(amount):
-                    # Check sibling blocks inside the scope shared with the preceding price.
-                    _, following = _adjacent_content(node, before=False, stop_at=previous.parent)
+                    # Look past the label's explanation without leaving the preceding price's scope.
+                    start = following_node if following_node is not None else node
+                    _, following = _adjacent_content(start, before=False, stop_at=previous.parent)
             if MISSING_ETV_ONLY.fullmatch(following):
                 return None
             # FootballTransfers' profile header puts the amount just before the ETV label.
