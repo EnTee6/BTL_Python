@@ -17,7 +17,7 @@ try:
 except ImportError:
     pass
 
-from config import OUTPUT_DIR
+from config import BASE_DIR, OUTPUT_DIR
 from database.db_manager import DatabaseManager
 from utils.data_cleaning import export_normalized_json
 
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 def run_step(cmd: list[str], description: str) -> bool:
     logger.info("Running: %s", description)
     try:
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, cwd=BASE_DIR)
         return True
     except (subprocess.CalledProcessError, OSError) as exc:
         logger.error("Step failed (%s): %s", description, exc)
@@ -46,16 +46,22 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    os.makedirs("database", exist_ok=True)
     os.makedirs(OUTPUT_DIR, exist_ok=True)
 
+    steps = []
     if not args.skip_scrape:
-        run_step([sys.executable, "scraper/fbref_scraper.py"], "Scrape FBRef player statistics")
-        run_step([sys.executable, "scraper/transfer_scraper.py"], "Scrape FootballTransfers market values")
-
-    run_step([sys.executable, "analysis/statistics.py"], "Per-club descriptive statistics")
-    run_step([sys.executable, "analysis/valuation.py"], "Player valuation modeling")
-    run_step([sys.executable, "analysis/clustering.py"], "K-Means clustering & PCA")
+        steps.extend([
+            ("scraper/fbref_scraper.py", "Scrape FBRef player statistics"),
+            ("scraper/transfer_scraper.py", "Scrape FootballTransfers market values"),
+        ])
+    steps.extend([
+        ("analysis/statistics.py", "Per-club descriptive statistics"),
+        ("analysis/valuation.py", "Player valuation modeling"),
+        ("analysis/clustering.py", "K-Means clustering & PCA"),
+    ])
+    for script, description in steps:
+        if not run_step([sys.executable, script], description):
+            return 1
 
     with DatabaseManager() as db:
         rows = db.get_all_players(normalized=False)

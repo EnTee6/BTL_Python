@@ -22,6 +22,7 @@ export interface PlayerRecord {
   transfer_value: string | null;
   etv_numeric: number | null;
   source_url?: string | null;
+  valuation_date?: string | null;
   [key: string]: string | number | null | undefined;
 }
 

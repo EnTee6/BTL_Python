@@ -9,6 +9,7 @@ import json
 import math
 import os
 import re
+import tempfile
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 # Canonical column aliases to reconcile legacy scraper/CLI keys with DB columns
@@ -40,6 +41,7 @@ NON_FEATURE_COLUMNS = {
     "etv_currency",
     "etv_numeric",
     "source_url",
+    "valuation_date",
     "birth_year",
     "standard_matches",
     "shooting_matches",
@@ -56,7 +58,7 @@ def parse_numeric(value: Any) -> Optional[float]:
     if value is None:
         return None
     if isinstance(value, (int, float)):
-        if math.isnan(float(value)):
+        if not math.isfinite(float(value)):
             return None
         return float(value)
 
@@ -67,7 +69,7 @@ def parse_numeric(value: Any) -> Optional[float]:
     cleaned = text.replace(",", "").replace("+", "").replace("%", "").strip()
     try:
         parsed = float(cleaned)
-        return None if math.isnan(parsed) else parsed
+        return parsed if math.isfinite(parsed) else None
     except ValueError:
         return None
 
@@ -172,8 +174,21 @@ def build_clean_dataframe(
 
 def export_normalized_json(rows: Sequence[Dict[str, Any]], output_path: str) -> str:
     """Export normalized player records to JSON for downstream analytics and Web UI."""
-    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
-    cleaned = [normalize_player_record(r) for r in rows]
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(cleaned, f, ensure_ascii=False, indent=2)
+    directory = os.path.dirname(os.path.abspath(output_path))
+    os.makedirs(directory, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=directory, delete=False) as temp:
+        temp_path = temp.name
+    try:
+        with open(temp_path, "w", encoding="utf-8", newline="\n") as out:
+            out.write("[\n")
+            for index, row in enumerate(rows):
+                if index:
+                    out.write(",\n")
+                out.write("  ")
+                json.dump(normalize_player_record(row), out, ensure_ascii=False, allow_nan=False)
+            out.write("\n]\n")
+        os.replace(temp_path, output_path)
+    finally:
+        if os.path.exists(temp_path):
+            os.unlink(temp_path)
     return output_path

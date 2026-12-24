@@ -13,7 +13,10 @@ from selenium.webdriver.chrome.options import Options
 
 # Thêm thư mục gốc vào path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from config import REQUEST_HEADERS, MIN_MINUTES_PLAYED, BASE_DIR
+from config import (
+    BASE_DIR, EPL_TEAMS_2024_25, FBREF_BASE_URL, FBREF_COMP_ID, FBREF_SEASON,
+    MIN_MINUTES_PLAYED, REQUEST_HEADERS,
+)
 from database.db_manager import DatabaseManager
 
 COOKIES_PATH = os.path.join(BASE_DIR, "output", "fbref_cookies.pkl")
@@ -199,6 +202,8 @@ class FBRefScraper:
             return
             
         tbody = table.find("tbody")
+        if not tbody:
+            return
         rows = tbody.find_all("tr")
         count = 0
         
@@ -213,7 +218,13 @@ class FBRefScraper:
             player_name = player_cell.get_text(strip=True)
             if not player_name or player_name == "Player": continue
 
-            # Extract fields
+            club_cell = row.find(["td", "th"], attrs={"data-stat": ["team", "squad"]})
+            if not club_cell:
+                continue
+            club = club_cell.get_text(strip=True)
+            player = self.players_data[(player_name, club)]
+            player.update(player_name=player_name, club=club)
+
             for cell in row.find_all(["th", "td"]):
                 stat_name = cell.get("data-stat", "")
                 val = cell.get_text(strip=True)
@@ -221,66 +232,50 @@ class FBRefScraper:
                 # Ánh xạ cột
                 if stat_name in COLUMN_MAPPING:
                     target_col = COLUMN_MAPPING[stat_name]
-                    # Format
-                    if val == "": val = "N/a"
+                    if table_id == "stats_shooting" and not target_col.startswith("shooting_"):
+                        continue
+                    if not val:
+                        continue
                     if target_col == 'standard_minutes' and val != "N/a":
                         val = val.replace(",", "")
-                    self.players_data[player_name][target_col] = val
-                    
-            # Tên cầu thủ làm key
-            self.players_data[player_name]['player_name'] = player_name
+                    player[target_col] = val
             count += 1
             
         print(f"  [OK] Rut trich {count} cau thu tu bang {table_id}")
 
     def scrape_all(self):
-        print("=" * 70)
-        print(" THU THAP DU LIEU TONG THE NGOAI HANG ANH 24/25")
-        print("=" * 70)
-        
-        # Bỏ qua cào nếu đã có sẵn dữ liệu trong DB
-        with DatabaseManager() as db:
-            try:
-                if len(db.get_player_names_and_teams()) > 200:
-                    print("✅ THÔNG BÁO: PHÁT HIỆN DỮ LIỆU ĐÃ CÓ SẴN TRONG CƠ SỞ DỮ LIỆU!")
-                    return
-            except Exception:
-                pass
-        print("=" * 70)
-        
-        # 1. Standard Stats
-        html_std = self.get_page("https://fbref.com/en/comps/9/stats/Premier-League-Stats")
-        if html_std:
-            self.extract_table(html_std, "stats_standard")
-        
-        # 2. Shooting Stats
-        time.sleep(random.uniform(5, 8))
-        html_sho = self.get_page("https://fbref.com/en/comps/9/shooting/Premier-League-Stats")
-        if html_sho:
-            self.extract_table(html_sho, "stats_shooting")
+        season_url = f"{FBREF_BASE_URL}/en/comps/{FBREF_COMP_ID}/{FBREF_SEASON}"
+        season_slug = f"{FBREF_SEASON}-Premier-League-Stats"
+        self.players_data.clear()
+        try:
+            standard = self.get_page(f"{season_url}/stats/{season_slug}")
+            if standard:
+                self.extract_table(standard, "stats_standard")
 
-        # Lọc cầu thủ > 90 phút
-        final_list = []
-        for name, data in self.players_data.items():
-            mins = data.get('standard_minutes', '0')
-            if mins != 'N/a' and str(mins).isdigit() and int(mins) > MIN_MINUTES_PLAYED:
-                for col in FINAL_COLUMNS:
-                    if col not in data:
-                        data[col] = "N/a"
-                final_list.append(data)
-                
-        print(f"\n  [KET QUA] Tong cong {len(final_list)} cau thu (sau khi loc >90 phut)")
-        
-        # Lưu DB
-        if final_list:
+            players = [
+                player for player in self.players_data.values()
+                if player.get("standard_minutes", "").isdigit()
+                and int(player["standard_minutes"]) > MIN_MINUTES_PLAYED
+            ]
+            expected_clubs = {name for name, _ in EPL_TEAMS_2024_25.values()}
+            actual_clubs = {player["club"] for player in players}
+            if actual_clubs != expected_clubs:
+                missing = ", ".join(sorted(expected_clubs - actual_clubs))
+                unexpected = ", ".join(sorted(actual_clubs - expected_clubs))
+                raise RuntimeError(f"Incomplete FBref data. Missing clubs: {missing}. Unexpected: {unexpected}.")
+
+            time.sleep(random.uniform(5, 8))
+            shooting = self.get_page(f"{season_url}/shooting/{season_slug}")
+            if shooting:
+                self.extract_table(shooting, "stats_shooting")
+
             with DatabaseManager() as db:
-                db.create_player_stats_table(FINAL_COLUMNS)
-                db.insert_player_stats(final_list, FINAL_COLUMNS)
-                print(f"  [DB] Da ghi {len(final_list)} cau thu vao SQLite!")
-                
-        if self.driver:
-            self.driver.quit()
+                count = db.insert_player_stats(players, FINAL_COLUMNS)
+            print(f"Imported {count} player-club records from FBref")
+        finally:
+            if self.driver:
+                self.driver.quit()
+
 
 if __name__ == "__main__":
-    scraper = FBRefScraper()
-    scraper.scrape_all()
+    FBRefScraper().scrape_all()

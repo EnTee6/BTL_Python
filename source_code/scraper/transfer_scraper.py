@@ -23,12 +23,11 @@ import random
 import unicodedata
 
 import requests
-from bs4 import BeautifulSoup
 
 # Thêm thư mục gốc vào path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import (
-    FT_BASE_URL, FT_PLAYER_URL,
+    FT_PLAYER_URL,
     FT_REQUEST_DELAY_MIN, FT_REQUEST_DELAY_MAX,
     REQUEST_HEADERS, MAX_RETRIES
 )
@@ -210,39 +209,21 @@ class TransferScraper:
             players = db.get_player_names_and_teams()
             print(f"📋 Tổng cầu thủ cần tìm: {len(players)}")
 
-            db.create_transfer_values_table()
+        self.results.clear()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+            futures = [executor.submit(self.scrape_player_etv, name, club) for name, club in players]
+            for completed, future in enumerate(concurrent.futures.as_completed(futures), start=1):
+                self.results.append(future.result())
+                stdout.write(f"\r  [Progress] {completed}/{len(players)} players")
+                stdout.flush()
 
-            def _task(player_args):
-                name, club = player_args
-                return self.scrape_player_etv(name, club)
+        with DatabaseManager() as db:
+            found = db.insert_transfer_values_batch(self.results)
+        if not found:
+            raise RuntimeError("FootballTransfers returned no usable ETV values.")
 
-            completed = 0
-            with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-                futures = {executor.submit(_task, p): p for p in players}
-                for future in concurrent.futures.as_completed(futures):
-                    result = future.result()
-                    self.results.append(result)
-                    completed += 1
-                    
-                    stdout.write(f"\r  [Tiến độ] {completed}/{len(players)} cầu thủ... ")
-                    stdout.flush()
-
-                    db.insert_transfer_value(
-                        player_name=result["player_name"],
-                        club=result["club"],
-                        transfer_value=result["transfer_value"],
-                        etv_numeric=result["etv_numeric"],
-                        source_url=result["source_url"],
-                    )
-
-        # Thống kê kết quả
-        found = sum(1 for r in self.results if r["etv_numeric"] is not None)
         not_found = len(self.results) - found
-        print(f"\n\n{'='*70}")
-        print(f"✅ HOÀN TẤT SIÊU NHANH!")
-        print(f"   Tìm thấy ETV: {found}/{len(self.results)}")
-        print(f"   Không tìm thấy: {not_found}/{len(self.results)}")
-        print(f"{'='*70}")
+        print(f"\nFootballTransfers values found: {found}/{len(players)} (missing: {not_found})")
 
 
 def main():

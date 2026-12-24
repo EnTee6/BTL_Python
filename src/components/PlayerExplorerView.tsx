@@ -628,6 +628,9 @@ export const PlayerExplorerView: React.FC<{ onOpenImport: () => void }> = ({ onO
                 <div className="mt-0.5 font-mono text-lg font-semibold text-[#00FF87]">
                   {activePlayer.etv_numeric ? formatEuroShort(activePlayer.etv_numeric) : 'N/a (Chưa có nhãn)'}
                 </div>
+                {activePlayer.valuation_date && (
+                  <div className="text-xs text-[#B8A9C9]">Ngày công bố {activePlayer.valuation_date}</div>
+                )}
               </div>
               <button
                 onClick={() => toggleCompare(activePlayer.id)}

@@ -32,6 +32,7 @@ const NON_NUMERIC_FIELDS = new Set([
   'transfer_value',
   'etv_currency',
   'source_url',
+  'valuation_date',
   'standard_matches',
   'shooting_matches',
   'playing_time_matches',

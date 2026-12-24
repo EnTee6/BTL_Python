@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import DB_PATH
-from utils.data_cleaning import COLUMN_ALIASES, normalize_player_record
+from utils.data_cleaning import COLUMN_ALIASES, MISSING_TOKENS, normalize_player_record
 
 ALLOWED_TABLES = {"player_stats", "transfer_values"}
 SAFE_COL_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -48,93 +48,98 @@ class DatabaseManager:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> None:
-        self.close()
+        try:
+            if exc_type is None:
+                self.conn.commit()
+            else:
+                self.conn.rollback()
+        finally:
+            self.close()
 
     # ================================================================
     # Table creation & safe batch inserts
     # ================================================================
 
+    def _begin_write(self) -> None:
+        if not self.conn.in_transaction:
+            self.conn.execute("BEGIN IMMEDIATE")
+
     def create_player_stats_table(self, columns: Sequence[str]) -> None:
-        assert self.conn is not None
-        self.conn.execute("DROP TABLE IF EXISTS player_stats")
-
-        col_defs = [
-            "id INTEGER PRIMARY KEY AUTOINCREMENT",
-            "player_name TEXT NOT NULL",
-            "club TEXT NOT NULL",
-        ]
-        seen = {"id", "player_name", "club"}
-
+        self._begin_write()
+        self.conn.execute(
+            """CREATE TABLE IF NOT EXISTS player_stats (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                player_name TEXT NOT NULL,
+                club TEXT NOT NULL
+            )"""
+        )
+        existing = set(self.get_column_names("player_stats"))
         for raw_col in columns:
-            col = COLUMN_ALIASES.get(raw_col, raw_col)
-            if col in seen:
-                continue
-            _validate_identifier(col)
-            seen.add(col)
-            col_defs.append(f'"{col}" TEXT')
-
-        create_sql = f"CREATE TABLE player_stats ({', '.join(col_defs)})"
-        self.conn.execute(create_sql)
-        self.conn.commit()
+            col = _validate_identifier(COLUMN_ALIASES.get(raw_col, raw_col))
+            if col not in existing:
+                self.conn.execute(f'ALTER TABLE player_stats ADD COLUMN "{col}" TEXT')
+                existing.add(col)
+        self.conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS player_stats_identity "
+            "ON player_stats (player_name COLLATE NOCASE, club COLLATE NOCASE)"
+        )
 
     def insert_player_stats(
         self, data_rows: Sequence[Dict[str, Any]], columns: Sequence[str]
     ) -> int:
-        assert self.conn is not None
-        if not data_rows:
-            return 0
-
-        try:
-            self.conn.execute("SELECT 1 FROM player_stats LIMIT 1")
-        except sqlite3.OperationalError:
-            self.create_player_stats_table(columns)
-
-        canonical_cols = ["player_name", "club"]
-        seen = set(canonical_cols)
-        for raw_col in columns:
-            col = COLUMN_ALIASES.get(raw_col, raw_col)
-            if col not in seen and col != "id":
-                _validate_identifier(col)
-                seen.add(col)
-                canonical_cols.append(col)
-
-        placeholders = ", ".join(["?"] * len(canonical_cols))
-        quoted_cols = ", ".join([f'"{c}"' for c in canonical_cols])
-        insert_sql = f"INSERT INTO player_stats ({quoted_cols}) VALUES ({placeholders})"
-
+        self.create_player_stats_table(columns)
+        metrics = list(dict.fromkeys(
+            _validate_identifier(COLUMN_ALIASES.get(col, col)) for col in columns
+        ))
+        metrics = [col for col in metrics if col not in {"id", "player_name", "club"}]
+        canonical_cols = ["player_name", "club", *metrics]
+        placeholders = ", ".join("?" for _ in canonical_cols)
+        quoted_cols = ", ".join(f'"{col}"' for col in canonical_cols)
+        updates = ", ".join(
+            f'"{col}" = COALESCE(excluded."{col}", player_stats."{col}")' for col in metrics
+        )
+        on_conflict = f"DO UPDATE SET {updates}" if updates else "DO NOTHING"
         payload = []
         for row in data_rows:
-            mapped = {COLUMN_ALIASES.get(k, k): v for k, v in row.items()}
-            values = []
-            for col in canonical_cols:
-                val = mapped.get(col)
-                if val is None or str(val).strip() in ("", "--"):
-                    values.append("N/a")
-                else:
-                    values.append(str(val).strip())
-            payload.append(tuple(values))
+            mapped = {COLUMN_ALIASES.get(key, key): value for key, value in row.items()}
+            payload.append(tuple(self._stat_value(mapped.get(col)) for col in canonical_cols))
 
-        self.conn.executemany(insert_sql, payload)
-        self.conn.commit()
+        self.conn.executemany(
+            f"INSERT INTO player_stats ({quoted_cols}) VALUES ({placeholders}) "
+            f"ON CONFLICT(player_name COLLATE NOCASE, club COLLATE NOCASE) {on_conflict}",
+            payload,
+        )
         return len(payload)
 
+    @staticmethod
+    def _stat_value(value: Any) -> Optional[str]:
+        if value is None:
+            return None
+        text = str(value).strip()
+        return None if text.lower() in MISSING_TOKENS else text
+
     def create_transfer_values_table(self) -> None:
-        assert self.conn is not None
-        self.conn.execute("DROP TABLE IF EXISTS transfer_values")
+        self._begin_write()
         self.conn.execute(
             """
-            CREATE TABLE transfer_values (
+            CREATE TABLE IF NOT EXISTS transfer_values (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 player_name TEXT NOT NULL,
                 club TEXT NOT NULL,
                 transfer_value TEXT DEFAULT 'N/a',
                 etv_currency TEXT DEFAULT 'EUR',
                 etv_numeric REAL,
-                source_url TEXT
+                source_url TEXT,
+                valuation_date TEXT
             )
             """
         )
-        self.conn.commit()
+        if "valuation_date" not in self.get_column_names("transfer_values"):
+            self.conn.execute("ALTER TABLE transfer_values ADD COLUMN valuation_date TEXT")
+        self.conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS transfer_values_identity "
+            "ON transfer_values (player_name COLLATE NOCASE, club COLLATE NOCASE)"
+        )
 
     def insert_transfer_value(
         self,
@@ -144,38 +149,45 @@ class DatabaseManager:
         etv_numeric: Optional[float] = None,
         source_url: Optional[str] = None,
     ) -> None:
-        assert self.conn is not None
-        self.conn.execute(
-            """
-            INSERT INTO transfer_values
-               (player_name, club, transfer_value, etv_currency, etv_numeric, source_url)
-            VALUES (?, ?, ?, 'EUR', ?, ?)
-            """,
-            (player_name, club, transfer_value, etv_numeric, source_url),
-        )
-        self.conn.commit()
+        self.insert_transfer_values_batch([{
+            "player_name": player_name,
+            "club": club,
+            "transfer_value": transfer_value,
+            "etv_numeric": etv_numeric,
+            "source_url": source_url,
+        }])
 
     def insert_transfer_values_batch(self, data_rows: Sequence[Dict[str, Any]]) -> int:
-        assert self.conn is not None
+        self.create_transfer_values_table()
         payload = [
             (
-                row.get("player_name", ""),
-                row.get("club") or row.get("team") or "",
+                row["player_name"],
+                row.get("club") or row.get("team"),
                 row.get("transfer_value", "N/a"),
-                row.get("etv_numeric"),
+                row["etv_numeric"],
                 row.get("source_url"),
+                row.get("valuation_date"),
             )
             for row in data_rows
+            if row.get("etv_numeric") is not None and 0 < row["etv_numeric"] < float("inf")
         ]
         self.conn.executemany(
             """
             INSERT INTO transfer_values
-               (player_name, club, transfer_value, etv_currency, etv_numeric, source_url)
-            VALUES (?, ?, ?, 'EUR', ?, ?)
+               (player_name, club, transfer_value, etv_currency, etv_numeric, source_url, valuation_date)
+            VALUES (?, ?, ?, 'EUR', ?, ?, ?)
+            ON CONFLICT(player_name COLLATE NOCASE, club COLLATE NOCASE) DO UPDATE SET
+                transfer_value = excluded.transfer_value,
+                etv_currency = excluded.etv_currency,
+                etv_numeric = excluded.etv_numeric,
+                source_url = excluded.source_url,
+                valuation_date = excluded.valuation_date
+            WHERE transfer_values.etv_numeric IS NULL
+               OR transfer_values.etv_numeric <= 0
+               OR COALESCE(excluded.valuation_date, '') >= COALESCE(transfer_values.valuation_date, '')
             """,
             payload,
         )
-        self.conn.commit()
         return len(payload)
 
     # ================================================================
@@ -183,12 +195,16 @@ class DatabaseManager:
     # ================================================================
 
     def _base_select_sql(self) -> str:
-        return """
-            SELECT ps.*, tv.transfer_value, tv.etv_numeric, tv.source_url
+        valuation_date = (
+            "tv.valuation_date" if "valuation_date" in self.get_column_names("transfer_values") else "NULL"
+        )
+        return f"""
+            SELECT ps.*, tv.transfer_value, tv.etv_currency, tv.etv_numeric, tv.source_url,
+                   {valuation_date} AS valuation_date
             FROM player_stats ps
             LEFT JOIN transfer_values tv
-              ON LOWER(ps.player_name) = LOWER(tv.player_name)
-             AND LOWER(ps.club) = LOWER(tv.club)
+              ON ps.player_name = tv.player_name COLLATE NOCASE
+             AND ps.club = tv.club COLLATE NOCASE
         """
 
     def get_player_by_name(self, name: str, normalized: bool = False) -> List[Dict[str, Any]]:

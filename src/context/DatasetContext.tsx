@@ -38,7 +38,7 @@ function buildInitialHistory(seed: PlayerRecord[]): DatasetSnapshotLog[] {
       clubsCount: q.totalClubs,
       validEtvCount: q.validEtvCount,
       completenessPct: q.coreCompletenessPct,
-      notes: 'Khởi tạo từ cơ sở dữ liệu SQLite đã chuẩn hoá schema (16 cầu thủ Liverpool, 88 cột gốc).',
+      notes: 'Khởi tạo từ bộ dữ liệu Ngoại hạng Anh 2024–2025 xuất từ SQLite.',
     },
   ];
 }
@@ -230,13 +230,13 @@ export const DatasetProvider: React.FC<{ children: React.ReactNode }> = ({ child
       clubsCount: q.totalClubs,
       validEtvCount: q.validEtvCount,
       completenessPct: q.coreCompletenessPct,
-      notes: 'Khôi phục về 16 cầu thủ Liverpool nguyên bản từ cơ sở dữ liệu dự án.',
+      notes: 'Khôi phục bộ dữ liệu Ngoại hạng Anh 2024–2025 của dự án.',
     };
     setPlayers(SEED_PLAYERS);
     setCompareIds([]);
     setHistory((prev) => [entry, ...prev].slice(0, 30));
     fetch('/api/dataset/reset', { method: 'POST' }).catch(() => {});
-    showToast('Đã khôi phục dataset về 16 cầu thủ Liverpool gốc.', 'info');
+    showToast(`Đã khôi phục ${SEED_PLAYERS.length} bản ghi của bộ dữ liệu gốc.`, 'info');
   }, [players.length, showToast]);
 
   return (
