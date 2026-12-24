@@ -18,10 +18,18 @@ import {
   getNum,
 } from '../lib/analyticsEngine';
 import { exportRecordsToCsv } from '../lib/datasetParser';
-import type { MetricCategory } from '../types/dataset';
+import type { BestTeamStat, MetricCategory, TeamStatRow } from '../types/dataset';
+import { useAnalysis } from '../lib/analysisClient';
+import { AnalysisStatus } from './AnalysisStatus';
+
+type TeamSummary = { rows: TeamStatRow[]; bestPerStat: BestTeamStat[] };
+const EMPTY_SUMMARY: TeamSummary = { rows: [], bestPerStat: [] };
 
 export const TeamStatsView: React.FC<{ onOpenImport: () => void }> = ({ onOpenImport }) => {
-  const { players, teamStats, showToast } = useDataset();
+  const { players, showToast } = useDataset();
+  const payload = useMemo(() => ({ players }), [players]);
+  const { data, error, retry } = useAnalysis<TeamSummary>('teams', payload);
+  const teamStats = data ?? EMPTY_SUMMARY;
 
   const [category, setCategory] = useState<MetricCategory>('standard');
   const [selectedMetricKey, setSelectedMetricKey] = useState<string>('standard_goals');
@@ -44,11 +52,10 @@ export const TeamStatsView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
   const chartData = useMemo(() => {
     if (!isSingleClub) {
       return teamStats.rows
-        .map((row) => ({
-          name: row.club,
-          mean: row.metrics[activeMetric.key]?.mean ?? 0,
-          median: row.metrics[activeMetric.key]?.median ?? 0,
-        }))
+        .flatMap((row) => {
+          const metric = row.metrics[activeMetric.key];
+          return metric?.mean == null ? [] : [{ name: row.club, mean: metric.mean, median: metric.median }];
+        })
         .sort((a, b) => b.mean - a.mean);
     }
 
@@ -95,6 +102,8 @@ export const TeamStatsView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
     exportRecordsToCsv(flatRows, `team_statistics_${category}`);
     showToast('Đã xuất bảng thống kê theo đội ra tệp CSV.', 'success');
   };
+
+  if (!data) return <AnalysisStatus error={error} retry={retry} />;
 
   return (
     <div className="space-y-6">

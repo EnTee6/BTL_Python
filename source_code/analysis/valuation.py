@@ -53,12 +53,26 @@ def make_pipeline(model):
     return Pipeline([("preprocess", preprocess), ("regressor", model)])
 
 
+def model_inputs(players):
+    df = pd.DataFrame(players, columns=[*NUMERIC_FEATURES, POSITION])
+    X = df[NUMERIC_FEATURES].astype(float)
+    X[POSITION] = df[POSITION].fillna("N/a")
+    return X
+
+
 def prepare_features(players):
-    df = pd.DataFrame(players, columns=["player_name", "etv_numeric", *NUMERIC_FEATURES, POSITION])
-    valid = df.loc[df["etv_numeric"].gt(0) & df["player_name"].ne("")].copy()
-    X = valid[NUMERIC_FEATURES].astype(float)
-    X[POSITION] = valid[POSITION].fillna("N/a")
-    return X, valid["etv_numeric"].astype(float), valid["player_name"].str.casefold()
+    df = pd.DataFrame(players, columns=["player_name", "etv_numeric"])
+    valid = df["etv_numeric"].gt(0) & df["player_name"].ne("")
+    X = model_inputs(players).loc[valid]
+    return X, df.loc[valid, "etv_numeric"].astype(float), df.loc[valid, "player_name"].str.casefold()
+
+
+def valuation_models():
+    return {
+        "Random Forest": RandomForestRegressor(n_estimators=120, max_depth=10, random_state=RANDOM_STATE),
+        "Gradient Boosting": GradientBoostingRegressor(n_estimators=100, max_depth=4, random_state=RANDOM_STATE),
+        "Ridge Regression": Ridge(alpha=1.0),
+    }
 
 
 def split_for_evaluation(groups):
@@ -73,15 +87,9 @@ def train_and_evaluate(X, y, groups):
     train, test, folds = split_for_evaluation(groups)
     X_train, X_test = X.iloc[train], X.iloc[test]
     y_train, y_test = y.iloc[train], y.iloc[test]
-    models = {
-        "Random Forest": RandomForestRegressor(n_estimators=120, max_depth=10, random_state=RANDOM_STATE),
-        "Gradient Boosting": GradientBoostingRegressor(n_estimators=100, max_depth=4, random_state=RANDOM_STATE),
-        "Ridge Regression": Ridge(alpha=1.0),
-    }
-
     results = []
     pipelines = {}
-    for name, model in models.items():
+    for name, model in valuation_models().items():
         pipeline = make_pipeline(model)
         scores = cross_validate(pipeline, X_train, y_train, cv=folds, scoring=SCORING, error_score="raise")
         row = {
@@ -160,4 +168,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(0 if main() is not None else 1)

@@ -14,20 +14,65 @@ Hệ thống thu thập, chuẩn hoá và phân tích dữ liệu cầu thủ Ng
    - Truy vấn SQLite tham số hoá an toàn trong `source_code/database/db_manager.py`.
    - Khắc phục lệch schema ở CLI lookup, thống kê, định giá (bổ sung `age` và `position`) và phân cụm (tự động giới hạn `K` theo cỡ mẫu).
 
-## Chạy Web App
+## Chạy ứng dụng
+
+Cần Python 3.10 trở lên và Node.js 22 trở lên. Chạy các lệnh trong thư mục gốc dự án.
 
 ```bash
+python -m pip install -r source_code/requirements.txt
 npm install
+```
+
+Mở terminal thứ nhất để chạy Flask trên cổng `5000`.
+
+```bash
+python source_code/api/app.py
+```
+
+Mở terminal thứ hai để chạy web tại [localhost:3000](http://localhost:3000).
+
+```bash
 npm run dev
 ```
 
-## Chạy Pipeline Python (tùy chọn khi cần cào thêm dữ liệu)
+Để kiểm tra bản build, chạy `npm run build` rồi `npm start` trong terminal web.
+Nếu chạy Flask ở cổng khác, đặt biến môi trường `EPL_ANALYTICS_URL` cho Express
+thành địa chỉ Flask tương ứng. Giá trị mặc định là `http://127.0.0.1:5000`.
+Tra cứu cầu thủ, nhập và kiểm tra chất lượng dữ liệu vẫn có thể dùng khi Flask
+dừng. Các trang phân tích sẽ báo lỗi kết nối và cho phép thử lại.
+
+### Luồng phân tích
+
+Express chuyển các yêu cầu dưới đây đến Flask. Mỗi yêu cầu phân tích nhận các
+bản ghi đang mở trong trình duyệt, vì vậy dữ liệu CSV/JSON đã nhập dùng cùng các
+hàm Python với pipeline SQLite. Phân tích qua API không cập nhật SQLite.
+
+| Phương thức và đường dẫn | Nội dung JSON | Kết quả |
+|---|---|---|
+| `POST /api/analysis/teams` | `{ "players": [...] }` | Thống kê và xếp hạng CLB |
+| `POST /api/analysis/clustering` | `{ "players": [...], "k": 3 }` | K-Means, Silhouette, tọa độ PCA và hồ sơ cụm. Có thể bỏ `k` để chọn tự động |
+| `POST /api/analysis/valuation` | `{ "players": [...] }` | Chỉ số đánh giá, độ quan trọng của đặc trưng và định giá |
+| `POST /api/analysis/simulation` | Vị trí, tuổi và các chỉ số của kịch bản What-If | Định giá theo công thức tham chiếu |
+
+Danh mục `source_code/analysis/metric_catalog.json` cung cấp nhãn và chiều xếp hạng
+dùng chung giữa Python và web. Ví dụ, số thẻ vàng thấp hơn được xếp cao hơn.
+Thống kê đội sử dụng các chỉ số có dữ liệu ở ít nhất 20% bản ghi. Khi tệp nhập
+thiếu các chỉ số xG và tịnh tiến để phân cụm, Python bổ sung các chỉ số bàn thắng,
+kiến tạo và cú sút trên 90 phút nếu có đủ dữ liệu.
+
+### Chạy pipeline và kiểm thử
 
 ```bash
+python source_code/run.py --skip-scrape
+npm test
+npm run lint
 cd source_code
-pip install -r requirements.txt
-python run.py --skip-scrape
+python -m unittest discover -s tests -v
 ```
+
+`--skip-scrape` dùng dữ liệu đã lưu trong SQLite. Pipeline trả mã thoát khác 0 khi
+một bước lỗi hoặc không đủ dữ liệu để tạo kết quả. Các bước phân tích ghi tệp
+tạm và chỉ đưa kết quả ra thư mục đích sau khi toàn bộ bước phân tích thành công.
 
 ## Dữ liệu mặc định mùa 2024–2025
 
@@ -88,9 +133,10 @@ huấn luyện. Chúng không thể hiện chiều tác động lên ETV hay qua
 [Bảng đặc trưng](source_code/output/feature_importance.csv) ·
 [Biểu đồ](source_code/output/feature_importance.png).
 
-Web có mô hình hồi quy riêng để chạy trên dữ liệu người dùng nhập. Phần đánh giá
-trên web cũng chia theo cầu thủ và học tham số tiền xử lý từ tập huấn luyện.
-Các số liệu trong bảng trên được tạo bằng pipeline Python.
+Web dùng chung quy trình đánh giá Python và các chỉ số trong bảng này khi dùng cùng
+dataset. Để hiển thị dự đoán, API huấn luyện lại mô hình đã chọn trên toàn bộ nhãn
+khả dụng sau khi đánh giá. What-If luôn dùng công thức tham chiếu. Khi có ETV của
+ít hơn 10 cầu thủ khác nhau, trang định giá cũng dùng công thức đó cho dataset.
 
 ### K-Means và PCA
 

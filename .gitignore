@@ -15,3 +15,7 @@ logs/
 
 # Cookies
 *.pkl
+
+# Web build
+/node_modules/
+/dist/

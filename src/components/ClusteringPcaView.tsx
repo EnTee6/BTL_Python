@@ -14,9 +14,10 @@ import {
   ZAxis,
 } from 'recharts';
 import { useDataset } from '../context/DatasetContext';
-import { DEFAULT_CLUSTERING_FEATURES, runClusteringAnalysis } from '../lib/analyticsEngine';
+import { useAnalysis } from '../lib/analysisClient';
+import { AnalysisStatus } from './AnalysisStatus';
 import { exportRecordsToCsv } from '../lib/datasetParser';
-import type { ClusterPoint } from '../types/dataset';
+import type { ClusterPoint, ClusteringResult } from '../types/dataset';
 import { Pca3DCanvas } from './Pca3DCanvas';
 
 const CLUSTER_COLORS = [
@@ -30,6 +31,11 @@ const CLUSTER_COLORS = [
   '#34D399',
   '#FACC15',
   '#C084FC',
+  '#F97316',
+  '#60A5FA',
+  '#D9F99D',
+  '#FBCFE8',
+  '#C4B5A5',
 ];
 
 export const ClusteringPcaView: React.FC = () => {
@@ -37,23 +43,22 @@ export const ClusteringPcaView: React.FC = () => {
 
   const [requestedK, setRequestedK] = useState<number | undefined>(undefined);
   const [pcaMode, setPcaMode] = useState<'2d' | '3d'>('2d');
-  const [selectedPoint, setSelectedPoint] = useState<ClusterPoint | null>(null);
+  const [inspectedPoint, setSelectedPoint] = useState<ClusterPoint | null>(null);
 
-  const result = useMemo(
-    () => runClusteringAnalysis(players, DEFAULT_CLUSTERING_FEATURES, requestedK),
-    [players, requestedK]
-  );
-
+  const payload = useMemo(() => ({ players, k: requestedK }), [players, requestedK]);
+  const { data: result, error, retry } = useAnalysis<ClusteringResult>('clustering', payload);
   const pointsByCluster = useMemo(() => {
     const map = new Map<number, ClusterPoint[]>();
+    if (!result?.ready) return map;
     for (const pt of result.points) {
       const list = map.get(pt.cluster) ?? [];
       list.push(pt);
       map.set(pt.cluster, list);
     }
     return map;
-  }, [result.points]);
+  }, [result]);
 
+  if (!result) return <AnalysisStatus error={error} retry={retry} />;
   const handleExportClusters = () => {
     if (!result.ready) return;
     exportRecordsToCsv(
@@ -80,6 +85,9 @@ export const ClusteringPcaView: React.FC = () => {
     );
   }
 
+  const selectedPoint = result.points.find((point) => point.id === inspectedPoint?.id);
+  const has3d = result.usedFeatures.length >= 3;
+  const activeMode = has3d ? pcaMode : '2d';
   const totalVar2D = Number((result.explainedVariance[0] + result.explainedVariance[1]).toFixed(1));
   const totalVar3D = Number(
     (result.explainedVariance[0] + result.explainedVariance[1] + result.explainedVariance[2]).toFixed(1)
@@ -121,7 +129,7 @@ export const ClusteringPcaView: React.FC = () => {
             <button
               onClick={() => setPcaMode('2d')}
               className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                pcaMode === '2d'
+                activeMode === '2d'
                   ? 'bg-[#27133D] text-[#00FF87]'
                   : 'text-[#B8A9C9] hover:text-[#F8F7FC]'
               }`}
@@ -130,8 +138,9 @@ export const ClusteringPcaView: React.FC = () => {
             </button>
             <button
               onClick={() => setPcaMode('3d')}
+              disabled={!has3d}
               className={`rounded-md px-3 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                pcaMode === '3d'
+                activeMode === '3d'
                   ? 'bg-[#27133D] text-[#00FF87]'
                   : 'text-[#B8A9C9] hover:text-[#F8F7FC]'
               }`}
@@ -156,12 +165,12 @@ export const ClusteringPcaView: React.FC = () => {
           <div className="flex flex-wrap items-baseline justify-between gap-2 pb-4">
             <div>
               <h2 className="font-broadcast text-2xl font-bold text-[#F8F7FC]">
-                {pcaMode === '2d' ? 'Bản đồ Phân cụm PCA 2D' : 'Không gian Phân cụm PCA 3D'}
+                {activeMode === '2d' ? 'Bản đồ Phân cụm PCA 2D' : 'Không gian Phân cụm PCA 3D'}
               </h2>
               <p className="text-xs text-[#B8A9C9]">
                 Tính trực tiếp trên {result.usedFeatures.length} đặc trưng chuẩn hoá Z-score · Phương sai giải thích:{' '}
                 <strong className="font-mono text-[#00FF87]">
-                  {pcaMode === '2d' ? `${totalVar2D}%` : `${totalVar3D}%`}
+                  {activeMode === '2d' ? `${totalVar2D}%` : `${totalVar3D}%`}
                 </strong>
               </p>
             </div>
@@ -178,7 +187,7 @@ export const ClusteringPcaView: React.FC = () => {
             </div>
           </div>
 
-          {pcaMode === '2d' ? (
+          {activeMode === '2d' ? (
             <div className="h-[400px] w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <ScatterChart margin={{ top: 12, right: 20, bottom: 20, left: 0 }}>
@@ -366,10 +375,10 @@ export const ClusteringPcaView: React.FC = () => {
                   </td>
                   <td className="px-3 py-3 font-mono text-[#B8A9C9]">{prof.dominantPosition}</td>
                   <td className="px-3 py-3 text-right font-mono tabular-nums text-[#F8F7FC]">
-                    {prof.avgAge}
+                    {prof.avgAge ?? '—'}
                   </td>
                   <td className="px-3 py-3 text-right font-mono tabular-nums text-[#F8F7FC]">
-                    {prof.avgMinutes.toLocaleString('en-US')}
+                    {prof.avgMinutes?.toLocaleString('en-US') ?? '—'}
                   </td>
                   <td className="px-3 py-3 text-right font-mono tabular-nums text-[#00FF87]">
                     {prof.avgGoals}

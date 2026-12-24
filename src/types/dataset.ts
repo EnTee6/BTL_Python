@@ -117,17 +117,15 @@ export interface ClusterProfile {
   count: number;
   label: string;
   dominantPosition: string;
-  avgAge: number;
-  avgMinutes: number;
+  avgAge: number | null;
+  avgMinutes: number | null;
   avgGoals: number;
   avgAssists: number;
-  avgShots: number;
   topPlayers: string[];
 }
 
-export interface ClusteringResult {
-  ready: boolean;
-  reason?: string;
+export type ClusteringResult = { ready: false; reason: string } | {
+  ready: true;
   kRange: { k: number; inertia: number; silhouette: number }[];
   optimalK: number;
   activeK: number;
@@ -135,19 +133,21 @@ export interface ClusteringResult {
   explainedVariance: [number, number, number];
   points: ClusterPoint[];
   profiles: ClusterProfile[];
-}
+};
 
 export interface ValuationModelMetric {
   model: string;
   r2: number;
   mae: number;
   rmse: number;
+  cvMae: number;
 }
 
 export interface ValuationResult {
   mode: 'trained' | 'reference';
   validEtvCount: number;
   totalPlayers: number;
+  holdoutRows: number;
   modelComparison: ValuationModelMetric[];
   featureImportance: FeatureImportanceItem[];
   predictions: {

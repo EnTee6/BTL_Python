@@ -37,6 +37,9 @@ const seedFeatureImportance = loadJsonFile<{ feature: string; importance: number
   []
 );
 
+const analysisOrigin = process.env.EPL_ANALYTICS_URL ?? 'http://127.0.0.1:5000';
+const analysisActions = new Set(['teams', 'clustering', 'valuation', 'simulation']);
+
 let activePlayers: RawPlayer[] = [...seedPlayers];
 
 async function startServer() {
@@ -99,6 +102,34 @@ async function startServer() {
     res.json({ count: teams.length, teams });
   });
 
+  app.post('/api/analysis/:action', async (req: Request, res: Response) => {
+    const action = String(req.params.action);
+    if (!analysisActions.has(action)) {
+      res.status(404).json({ error: 'Không có chức năng phân tích này.' });
+      return;
+    }
+
+    try {
+      const upstream = await fetch(new URL(`/api/analysis/${action}`, analysisOrigin), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(req.body),
+        signal: AbortSignal.timeout(90_000),
+      });
+      const payload = await upstream.json().catch(() => null);
+      if (payload === null) {
+        res.status(upstream.ok ? 502 : upstream.status).json({ error: 'Dịch vụ Python không hoàn tất phân tích.' });
+        return;
+      }
+      res.status(upstream.status).json(payload);
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      res.status(timedOut ? 504 : 502).json({
+        error: timedOut ? 'Phân tích quá thời gian chờ.' : 'Không kết nối được dịch vụ phân tích Python.',
+      });
+    }
+  });
+
   app.post('/api/dataset/sync', (req: Request, res: Response) => {
     const body = req.body as { players?: RawPlayer[] };
     if (!body || !Array.isArray(body.players)) {
@@ -117,7 +148,7 @@ async function startServer() {
   // =========================================================================
   // Vite Dev Middleware or Production Static Assets
   // =========================================================================
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || process.argv.includes('--production');
 
   if (!isProd) {
     const vite = await createViteServer({

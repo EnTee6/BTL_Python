@@ -10,15 +10,16 @@ import {
   YAxis,
 } from 'recharts';
 import { useDataset } from '../context/DatasetContext';
-import {
-  estimatePlayerValuationHeuristic,
-  getMetricLabel,
-  getNum,
-} from '../lib/analyticsEngine';
+import { getMetricLabel, getNum } from '../lib/analyticsEngine';
+import { useAnalysis } from '../lib/analysisClient';
+import type { ValuationResult } from '../types/dataset';
+import { AnalysisStatus } from './AnalysisStatus';
 import { formatEuroShort } from '../lib/datasetParser';
 
 export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenImport }) => {
-  const { players, valuation } = useDataset();
+  const { players } = useDataset();
+  const payload = useMemo(() => ({ players }), [players]);
+  const { data: valuation, error, retry } = useAnalysis<ValuationResult>('valuation', payload);
 
   const [simAge, setSimAge] = useState<number>(25);
   const [simPosition, setSimPosition] = useState<string>('FW');
@@ -32,28 +33,25 @@ export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
 
   const topFeatures = useMemo(
     () =>
-      valuation.featureImportance.slice(0, 15).map((item) => ({
+      (valuation?.featureImportance ?? []).slice(0, 15).map((item) => ({
         feature: item.feature,
         label: getMetricLabel(item.feature),
         importancePct: Number((item.importance * 100).toFixed(2)),
       })),
-    [valuation.featureImportance]
+    [valuation?.featureImportance]
   );
 
-  const simulatedEtv = useMemo(
-    () =>
-      estimatePlayerValuationHeuristic({
-        age: simAge,
-        position: simPosition,
-        minutesPct: simMinutesPct,
-        goalsPer90: simGoalsPer90,
-        assistsPer90: simAssistsPer90,
-        shotsPer90: simShotsPer90,
-        plusMinusPer90: simPlusMinus,
-        crosses: simCrosses,
-      }),
-    [simAge, simPosition, simMinutesPct, simGoalsPer90, simAssistsPer90, simShotsPer90, simPlusMinus, simCrosses]
-  );
+  const scenario = useMemo(() => ({
+    age: simAge,
+    position: simPosition,
+    minutesPct: simMinutesPct,
+    goalsPer90: simGoalsPer90,
+    assistsPer90: simAssistsPer90,
+    shotsPer90: simShotsPer90,
+    plusMinusPer90: simPlusMinus,
+    crosses: simCrosses,
+  }), [simAge, simPosition, simMinutesPct, simGoalsPer90, simAssistsPer90, simShotsPer90, simPlusMinus, simCrosses]);
+  const simulation = useAnalysis<{ estimatedEtv: number }>('simulation', scenario, 150);
 
   const applyPlayerPreset = (playerId: string) => {
     setPresetPlayerId(playerId);
@@ -82,9 +80,11 @@ export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
   };
 
   const sortedPredictions = useMemo(
-    () => [...valuation.predictions].sort((a, b) => b.estimatedEtv - a.estimatedEtv),
-    [valuation.predictions]
+    () => [...(valuation?.predictions ?? [])].sort((a, b) => b.estimatedEtv - a.estimatedEtv),
+    [valuation?.predictions]
   );
+
+  if (!valuation) return <AnalysisStatus error={error} retry={retry} />;
 
   return (
     <div className="space-y-6">
@@ -123,14 +123,19 @@ export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
       {/* Model Comparison Strip (shown when trained on real ETV) */}
       {valuation.mode === 'trained' && valuation.modelComparison.length > 0 && (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          <p className="text-xs text-[#B8A9C9] md:col-span-3">
+            Đánh giá trên tập giữ lại gồm {valuation.holdoutRows} bản ghi. Chọn mô hình theo MAE kiểm định chéo.
+            {valuation.modelComparison[0].r2 < 0 && ' Mô hình được chọn có R² âm trên tập giữ lại.'}
+          </p>
           {valuation.modelComparison.map((m, idx) => (
             <div key={m.model} className="rounded-xl border border-[#382054] bg-[#1E0D30] p-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-[#B8A9C9]">{m.model}</span>
                 {idx === 0 && (
-                  <span className="text-xs font-semibold text-[#00FF87]">Khuyên dùng</span>
+                  <span className="text-xs font-semibold text-[#00FF87]">MAE CV thấp nhất</span>
                 )}
               </div>
+              <p className="mt-2 text-xs text-[#B8A9C9]">MAE kiểm định chéo {formatEuroShort(m.cvMae)}</p>
               <div className="mt-3 grid grid-cols-3 gap-2 font-mono tabular-nums">
                 <div>
                   <div className="text-[11px] text-[#B8A9C9]">R²</div>
@@ -161,7 +166,7 @@ export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
               </h2>
               <p className="text-xs text-[#B8A9C9]">
                 {valuation.mode === 'trained'
-                  ? 'Trọng số chuẩn hoá học trực tiếp từ tập dữ liệu hiện hành'
+                  ? 'Tỷ trọng giảm sai số trong cây Random Forest trên tập huấn luyện'
                   : 'Mức độ ảnh hưởng từ kết quả Random Forest (feature_importance.csv)'}
               </p>
             </div>
@@ -249,7 +254,7 @@ export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
           <div className="mt-4 rounded-lg border border-[#382054] bg-[#140821] p-4">
             <div className="text-xs text-[#B8A9C9]">Giá trị chuyển nhượng ước tính</div>
             <div className="mt-1 font-broadcast text-5xl font-bold tabular-nums text-[#00FF87]">
-              {formatEuroShort(simulatedEtv)}
+              {simulation.error ? 'Chưa tính được' : formatEuroShort(simulation.data?.estimatedEtv)}
             </div>
             <div className="mt-1 text-[11px] text-[#B8A9C9]">
               Vị trí {simPosition} · {simAge} tuổi · {simMinutesPct}% thời lượng · {simGoalsPer90} G/90 · {simAssistsPer90} A/90

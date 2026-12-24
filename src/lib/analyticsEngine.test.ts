@@ -1,31 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizePlayerRecord } from './datasetParser';
-import { runValuationAnalysis } from './analyticsEngine';
+import { requestAnalysis } from './analysisClient';
 
-function player(index: number, club = 'Club A') {
-  return normalizePlayerRecord({
-    player_name: `Player ${index}`,
-    club,
-    age: 20 + index,
-    standard_minutes: 300 + 50 * index,
-    standard_goals_per90: index / 30,
-    etv_numeric: (index + 1) * 2e6,
-  }, index);
-}
-
-test('valuation requires ten distinct labeled players', () => {
-  const players = Array.from({ length: 9 }, (_, i) => player(i));
-  assert.equal(runValuationAnalysis([...players, player(0, 'Club B')], []).mode, 'reference');
-  const result = runValuationAnalysis([...players, player(9), player(0, 'Club B')], []);
-  assert.equal(result.mode, 'trained');
-  assert.equal(result.modelComparison.length, 3);
-  assert.ok(result.modelComparison.every((metric) => Number.isFinite(metric.r2)));
+test('analysis sends the exact dataset and selected K to the API', async (t) => {
+  const players = [{ id: 'id', player_name: 'Player', club: 'Club' }];
+  const payload = { players, k: 3 };
+  const signal = new AbortController().signal;
+  const fetch = t.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
+    assert.equal(path, '/api/analysis/clustering');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(String(options.body)), payload);
+    assert.equal(options.signal, signal);
+    return Response.json({ ready: true, activeK: 3 });
+  });
+  assert.deepEqual(await requestAnalysis('clustering', payload, signal), { ready: true, activeK: 3 });
+  assert.equal(fetch.mock.callCount(), 1);
 });
 
-test('reordering the dataset does not change which players are evaluated', () => {
-  const players = [...Array.from({ length: 20 }, (_, i) => player(i)), player(3, 'Club B')];
-  const initial = runValuationAnalysis(players, []).modelComparison;
-  const reordered = runValuationAnalysis([...players].reverse(), []).modelComparison;
-  assert.deepEqual(reordered, initial);
+test('analysis surfaces the API error or falls back to a readable message', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch');
+  fetch.mock.mockImplementationOnce(async () => Response.json({ error: 'Dịch vụ chưa sẵn sàng.' }, { status: 502 }));
+  fetch.mock.mockImplementationOnce(async () => new Response('<html>', { status: 500 }), 1);
+  await assert.rejects(requestAnalysis('valuation', { players: [] }), /Dịch vụ chưa sẵn sàng/);
+  await assert.rejects(requestAnalysis('valuation', { players: [] }), /Không tải được kết quả/);
 });

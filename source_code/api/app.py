@@ -10,17 +10,20 @@ import sys
 from flask import Flask, jsonify, request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from api.analytics import analytics
 from config import FLASK_DEBUG, FLASK_HOST, FLASK_PORT
 from database.db_manager import DatabaseManager
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 15 * 1024 * 1024
+app.register_blueprint(analytics)
 
 
 @app.after_request
 def add_cors_headers(response):
     response.headers["Access-Control-Allow-Origin"] = "*"
     response.headers["Access-Control-Allow-Headers"] = "Content-Type"
-    response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     return response
 
 
@@ -33,6 +36,7 @@ def index():
                 "/api/players": "Danh sách cầu thủ (hỗ trợ ?name=, ?club=, ?position=)",
                 "/api/clubs?club=<tên CLB>": "Tra cứu chỉ số theo câu lạc bộ",
                 "/api/teams": "Danh sách tất cả các đội",
+                "/api/analysis/{teams,valuation,clustering,simulation}": "Phân tích dữ liệu (POST)",
                 "/api/dataset/summary": "Tổng quan chất lượng dataset hiện tại",
             },
         }

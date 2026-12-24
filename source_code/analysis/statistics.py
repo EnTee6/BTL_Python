@@ -4,8 +4,10 @@ statistics.py - Phân tích thống kê cầu thủ theo đội (đã chuẩn ho
 
 from __future__ import annotations
 
+import json
 import os
 import sys
+from pathlib import Path
 
 import pandas as pd
 
@@ -24,54 +26,67 @@ KEY_ATTACK_STATS = [
 ]
 
 
-def load_data():
-    with DatabaseManager() as db:
-        players = db.get_all_players(normalized=True)
-    if not players:
-        print("[ERROR] Không có dữ liệu trong database.")
-        return None, []
+with Path(__file__).with_name("metric_catalog.json").open(encoding="utf-8") as catalog:
+    METRICS = {metric["key"]: metric for metric in json.load(catalog)}
+
+
+def summarize_teams(players):
     df, numeric_cols = build_clean_dataframe(players, include_age=False, min_valid_ratio=0.2)
-    print(f"[INFO] Đã tải {len(df)} cầu thủ với {len(numeric_cols)} chỉ số hợp lệ")
-    return df, numeric_cols
+    if df.empty:
+        return {"rows": [], "bestPerStat": []}
+
+    rows = []
+    for club, team in df.groupby("club", sort=True):
+        metrics = {}
+        for column in numeric_cols:
+            values = team[column].dropna()
+            n = len(values)
+            if not n:
+                continue
+            metrics[column] = {
+                "mean": round(float(values.mean()), 2),
+                "median": round(float(values.median()), 2),
+                "std": round(float(values.std(ddof=1)), 2) if n > 1 else 0.0,
+                "min": float(values.min()),
+                "max": float(values.max()),
+                "sum": round(float(values.sum()), 2),
+                "validCount": n,
+            }
+        rows.append({"club": club, "playerCount": len(team), "metrics": metrics})
+
+    best = []
+    for column in numeric_cols:
+        metric = METRICS.get(column, {})
+        candidates = [(row["club"], row["metrics"][column]["mean"])
+                      for row in rows if column in row["metrics"]]
+        rank = max if metric.get("higherIsBetter", True) else min
+        best_team, best_value = rank(candidates, key=lambda item: item[1])
+        best.append({
+            "statistic": column,
+            "label": metric.get("label", column.replace("_", " ")),
+            "category": metric.get("category", "standard"),
+            "bestTeam": best_team,
+            "bestValue": best_value,
+            "format": metric.get("format", "dec2"),
+        })
+    return {"rows": rows, "bestPerStat": best}
 
 
-def calculate_team_statistics(df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
-    results = []
-    for team in sorted(df["club"].dropna().unique()):
-        team_data = df[df["club"] == team]
-        team_stats = {"club": team, "num_players": len(team_data)}
+def statistics_tables(summary):
+    columns = [metric["statistic"] for metric in summary["bestPerStat"]]
+    team_rows = []
+    for row in summary["rows"]:
+        flat = {"club": row["club"], "num_players": row["playerCount"]}
+        for column in columns:
+            for stat in ("mean", "median", "std"):
+                flat[f"{column}_{stat}"] = row["metrics"].get(column, {}).get(stat)
+        team_rows.append(flat)
 
-        for col in numeric_cols:
-            values = team_data[col].dropna()
-            if len(values) > 0:
-                team_stats[f"{col}_mean"] = round(float(values.mean()), 2)
-                team_stats[f"{col}_median"] = round(float(values.median()), 2)
-                team_stats[f"{col}_std"] = round(float(values.std(ddof=1)) if len(values) > 1 else 0.0, 2)
-            else:
-                team_stats[f"{col}_mean"] = None
-                team_stats[f"{col}_median"] = None
-                team_stats[f"{col}_std"] = None
-        results.append(team_stats)
-    return pd.DataFrame(results)
-
-
-def find_best_teams(stats_df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
-    best_teams = []
-    for col in numeric_cols:
-        mean_col = f"{col}_mean"
-        if mean_col not in stats_df.columns:
-            continue
-        series = pd.to_numeric(stats_df[mean_col], errors="coerce")
-        if series.notna().any():
-            best_idx = series.idxmax()
-            best_teams.append(
-                {
-                    "statistic": col,
-                    "best_team": stats_df.loc[best_idx, "club"],
-                    "best_value": stats_df.loc[best_idx, mean_col],
-                }
-            )
-    return pd.DataFrame(best_teams)
+    best = [
+        {"statistic": row["statistic"], "best_team": row["bestTeam"], "best_value": row["bestValue"]}
+        for row in summary["bestPerStat"]
+    ]
+    return pd.DataFrame(team_rows), pd.DataFrame(best, columns=["statistic", "best_team", "best_value"])
 
 
 def evaluate_best_team(best_teams_df: pd.DataFrame, stats_df: pd.DataFrame) -> str | None:
@@ -103,13 +118,15 @@ def evaluate_best_team(best_teams_df: pd.DataFrame, stats_df: pd.DataFrame) -> s
 
 
 def main():
-    df, numeric_cols = load_data()
-    if df is None or df.empty:
+    with DatabaseManager() as db:
+        players = db.get_all_players()
+    summary = summarize_teams(players)
+    if not summary["rows"]:
+        print("[ERROR] Không có dữ liệu trong database.")
         return None
 
-    stats_df = calculate_team_statistics(df, numeric_cols)
-    best_teams_df = find_best_teams(stats_df, numeric_cols)
-
+    stats_df, best_teams_df = statistics_tables(summary)
+    print(f"[INFO] Đã tải {len(players)} bản ghi với {len(best_teams_df)} chỉ số hợp lệ")
     os.makedirs(OUTPUT_DIR, exist_ok=True)
     stats_df.to_csv(os.path.join(OUTPUT_DIR, "team_statistics.csv"), index=False, encoding="utf-8-sig")
     best_teams_df.to_csv(os.path.join(OUTPUT_DIR, "best_teams_per_stat.csv"), index=False, encoding="utf-8-sig")
@@ -118,4 +135,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(0 if main() is not None else 1)

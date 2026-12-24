@@ -1,20 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import initialPlayersRaw from '../data/initialDataset.json';
-import initialFeatureImportanceRaw from '../data/initialFeatureImportance.json';
 import type {
-  BestTeamStat,
   DatasetQualityReport,
   DatasetSnapshotLog,
-  FeatureImportanceItem,
   PlayerRecord,
-  TeamStatRow,
-  ValuationResult,
 } from '../types/dataset';
-import {
-  analyzeDatasetQuality,
-  computeTeamStatistics,
-  runValuationAnalysis,
-} from '../lib/analyticsEngine';
+import { analyzeDatasetQuality } from '../lib/analyticsEngine';
 import { normalizePlayerRecord } from '../lib/datasetParser';
 
 const STORAGE_PLAYERS_KEY = 'epl_analytics_players_v1';
@@ -23,7 +14,6 @@ const STORAGE_HISTORY_KEY = 'epl_analytics_history_v1';
 const SEED_PLAYERS: PlayerRecord[] = (initialPlayersRaw as Record<string, unknown>[]).map((r, i) =>
   normalizePlayerRecord(r, i)
 );
-const SEED_FI: FeatureImportanceItem[] = initialFeatureImportanceRaw as FeatureImportanceItem[];
 
 function buildInitialHistory(seed: PlayerRecord[]): DatasetSnapshotLog[] {
   const q = analyzeDatasetQuality(seed);
@@ -51,11 +41,8 @@ export interface ToastNotice {
 
 interface DatasetContextValue {
   players: PlayerRecord[];
-  featureImportance: FeatureImportanceItem[];
   history: DatasetSnapshotLog[];
   qualityReport: DatasetQualityReport;
-  teamStats: { rows: TeamStatRow[]; bestPerStat: BestTeamStat[] };
-  valuation: ValuationResult;
   compareIds: string[];
   toggleCompare: (id: string) => void;
   setCompareIds: (ids: string[]) => void;
@@ -140,8 +127,6 @@ export const DatasetProvider: React.FC<{ children: React.ReactNode }> = ({ child
   }, [history]);
 
   const qualityReport = useMemo(() => analyzeDatasetQuality(players), [players]);
-  const teamStats = useMemo(() => computeTeamStatistics(players), [players]);
-  const valuation = useMemo(() => runValuationAnalysis(players, SEED_FI), [players]);
 
   const toggleCompare = useCallback(
     (id: string) => {
@@ -243,11 +228,8 @@ export const DatasetProvider: React.FC<{ children: React.ReactNode }> = ({ child
     <DatasetContext.Provider
       value={{
         players,
-        featureImportance: SEED_FI,
         history,
         qualityReport,
-        teamStats,
-        valuation,
         compareIds,
         toggleCompare,
         setCompareIds,
