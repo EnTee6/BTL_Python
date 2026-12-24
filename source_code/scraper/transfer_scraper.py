@@ -15,6 +15,7 @@ Xử lý anti-bot:
 - Retry khi gặp lỗi mạng
 """
 
+import math
 import os
 import sys
 import re
@@ -23,6 +24,7 @@ import random
 import unicodedata
 
 import requests
+from bs4 import BeautifulSoup, Comment, Tag
 
 # Thêm thư mục gốc vào path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -67,17 +69,100 @@ def parse_etv(etv_text):
     # Bỏ ký tự tiền tệ
     text = etv_text.replace("€", "").replace("$", "").replace("£", "").strip()
 
+    scales = {"B": 1_000_000_000, "M": 1_000_000, "K": 1_000}
     try:
-        if text.upper().endswith("B"):
-            return float(text[:-1]) * 1_000_000_000
-        elif text.upper().endswith("M"):
-            return float(text[:-1]) * 1_000_000
-        elif text.upper().endswith("K"):
-            return float(text[:-1]) * 1_000
-        else:
-            return float(text.replace(",", ""))
+        suffix = text[-1:].upper()
+        if suffix in scales:
+            return float(text[:-1].strip().replace(",", ".")) * scales[suffix]
+        return float(text.replace(",", ""))
     except (ValueError, TypeError):
         return None
+
+
+ETV_LABEL = r"(?:ETV|Current\s+ETV|Estimated\s+Transfer\s+Value(?:\s*\(ETV\))?)"
+EURO_AMOUNT = r"€\s*(?:\d+(?:[.,]\d+)?\s*[KMB]|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+ETV_TEXT = re.compile(r"\b(?:ETV|Estimated Transfer Value)\b", re.IGNORECASE)
+LABEL_ONLY = re.compile(rf"{ETV_LABEL}\s*:?", re.IGNORECASE)
+LABEL_WITH_AMOUNT = re.compile(rf"{ETV_LABEL}\s*:?\s*({EURO_AMOUNT})", re.IGNORECASE)
+AMOUNT_ONLY = re.compile(EURO_AMOUNT, re.IGNORECASE)
+RANGE_SEPARATOR = re.compile(r"^(?:[–—−-]|to\b)", re.IGNORECASE)
+OTHER_VALUE_LABEL = re.compile(r"\b(?:ETV Range|(?:transfer|loan) fee)\b", re.IGNORECASE)
+
+CONTENT_BOUNDARIES = {"[document]", "body", "main", "section", "article", "header", "dl"}
+OTHER_SECTIONS = {"transfer history", "transfer news", "similar players", "team-mates", "teammates", "latest news"}
+
+
+def _node_text(node):
+    if isinstance(node, Comment):
+        return ""
+    return node.get_text(" ", strip=True) if isinstance(node, Tag) else str(node).strip()
+
+
+def _adjacent_content(node, *, before):
+    """Find the neighboring content, climbing through wrappers only while the side is empty."""
+    while node is not None and node.name not in CONTENT_BOUNDARIES:
+        siblings = node.previous_siblings if before else node.next_siblings
+        for sibling in siblings:
+            text = _node_text(sibling)
+            if text:
+                return sibling, text
+        node = node.parent
+    return None, ""
+
+
+def _nearby_etv_amount(label, *, before):
+    node, text = _adjacent_content(label, before=before)
+    if not AMOUNT_ONLY.fullmatch(text):
+        return None
+
+    _, outer_text = _adjacent_content(node, before=before)
+    if RANGE_SEPARATOR.match(outer_text) or (before and OTHER_VALUE_LABEL.search(outer_text)):
+        return None
+    return text
+
+
+def extract_profile_etv(html):
+    """Identify one current ETV amount attached to the profile's ETV label."""
+    soup = BeautifulSoup(html, "html.parser")
+    for node in soup.find_all(["script", "style", "template", "noscript", "nav", "footer", "aside", "table"]):
+        if node.parent is not None:
+            node.decompose()
+
+    values = {}
+    profile_heading = soup.find("h1")
+    nodes = profile_heading.next_elements if profile_heading else soup.descendants
+    for node in nodes:
+        if isinstance(node, Tag):
+            if (
+                node.name in {"h2", "h3"}
+                and _node_text(node).rstrip(":").casefold() in OTHER_SECTIONS
+            ):
+                break
+            continue
+        if isinstance(node, Comment) or not ETV_TEXT.search(node):
+            continue
+
+        text = str(node).strip()
+        inline = LABEL_WITH_AMOUNT.fullmatch(text)
+        if inline:
+            amounts = [inline[1]]
+        elif LABEL_ONLY.fullmatch(text):
+            # FootballTransfers' profile header puts the amount just before the ETV label.
+            amounts = [_nearby_etv_amount(node, before=direction) for direction in (True, False)]
+        else:
+            continue
+
+        for amount in amounts:
+            if amount is None:
+                continue
+            value = parse_etv(amount)
+            if value is not None and math.isfinite(value) and value > 0:
+                values.setdefault(value, amount)
+
+    if len(values) == 1:
+        value, amount = next(iter(values.items()))
+        return amount, value
+    return None
 
 
 class TransferScraper:
@@ -170,21 +255,13 @@ class TransferScraper:
                 "source_url": "N/a",
             }
 
-        # Parse ETV từ HTML
-        etv_text = "N/a"
-        etv_numeric = None
-        
-        # Tìm ETV trong raw HTML
-        matches = re.findall(r'€\s*[0-9.]+\s*[MKBmkb]', html)
-        if matches:
-            etv_text = matches[0]
-            etv_numeric = parse_etv(etv_text)
-
-        if etv_numeric:
-            print(f"✅ {etv_text}")
+        etv = extract_profile_etv(html)
+        if etv is None:
+            print("⚠️ Không tìm thấy giá trị ETV hợp lệ")
+            etv_text, etv_numeric = "N/a", None
         else:
-            print("⚠️ Không thể parse ETV từ nội dung trang")
-            etv_text = "N/a"
+            etv_text, etv_numeric = etv
+            print(f"✅ {etv_text}")
 
         return {
             "player_name": player_name,
