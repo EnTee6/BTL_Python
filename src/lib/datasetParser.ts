@@ -183,6 +183,64 @@ export function normalizePlayerRecord(raw: InputRow, fallbackIndex = 0): PlayerR
   return record;
 }
 
+const PER_90_COLUMNS: readonly [rate: string, totals: readonly string[], minutesKey?: string][] = [
+  ['standard_goals_per90', ['standard_goals']],
+  ['standard_assists_per90', ['standard_assists']],
+  ['standard_goals_assists_per90', ['standard_goals_assists']],
+  ['standard_goals_pens_per90', ['standard_goals_pens']],
+  ['standard_goals_assists_pens_per90', ['standard_goals_pens', 'standard_assists']],
+  ['standard_xg_per90', ['standard_xg']],
+  ['standard_xg_assist_per90', ['standard_xg_assist']],
+  ['standard_xg_xg_assist_per90', ['standard_xg', 'standard_xg_assist']],
+  ['standard_npxg_per90', ['standard_npxg']],
+  ['standard_npxg_xg_assist_per90', ['standard_npxg_xg_assist']],
+  ['shooting_shots_per90', ['shooting_shots']],
+  ['shooting_shots_on_target_per90', ['shooting_shots_on_target']],
+  ['playing_time_plus_minus_per90', ['playing_time_plus_minus'], 'playing_time_minutes'],
+  ['keeper_gk_goals_against_per90', ['keeper_gk_goals_against'], 'keeper_gk_minutes'],
+];
+
+function refreshPer90Stats(merged: PlayerRecord, previous: PlayerRecord, patch: InputRow): void {
+  const changed = (key: string) => merged[key] !== previous[key];
+
+  const goals = merged.standard_goals;
+  const assists = merged.standard_assists;
+  const penalties = merged.standard_pens_made;
+
+  if ((changed('standard_goals') || changed('standard_assists')) &&
+      typeof goals === 'number' && typeof assists === 'number') {
+    merged.standard_goals_assists = goals + assists;
+  }
+
+  if (changed('standard_goals') || changed('standard_pens_made')) {
+    if (typeof goals === 'number' && typeof penalties === 'number' && penalties >= 0 && goals >= penalties) {
+      merged.standard_goals_pens = goals - penalties;
+    } else if ('standard_goals_pens' in merged && !('standard_goals_pens' in patch)) {
+      merged.standard_goals_pens = null;
+    }
+  }
+
+  if (changed('standard_minutes')) {
+    const minutes = merged.standard_minutes;
+    merged.standard_minutes_90s = typeof minutes === 'number' && minutes >= 0
+      ? Number((minutes / 90).toFixed(1))
+      : null;
+  }
+
+  for (const [rate, totals, minutesKey = 'standard_minutes'] of PER_90_COLUMNS) {
+    if (!changed(minutesKey) && !totals.some(changed)) continue;
+
+    const minutes = merged[minutesKey];
+    const values = totals.map((key) => merged[key]);
+    if (typeof minutes === 'number' && minutes > 0 && values.every((value) => typeof value === 'number')) {
+      const per90 = (values.reduce((sum, value) => sum + value, 0) / minutes) * 90;
+      merged[rate] = Number.isFinite(per90) ? Number(per90.toFixed(2)) : null;
+    } else if (rate in merged) {
+      merged[rate] = null;
+    }
+  }
+}
+
 /** Merge only fields present in this upload, never defaults manufactured by normalization. */
 export function applyDatasetImport(
   current: PlayerRecord[],
@@ -214,6 +272,7 @@ export function applyDatasetImport(
     if ('transfer_value' in patch && !('etv_numeric' in patch)) combined.etv_numeric = null;
     if ('etv_numeric' in patch && !('transfer_value' in patch)) combined.transfer_value = null;
     const merged = normalizePlayerRecord(combined, index);
+    refreshPer90Stats(merged, previous, patch);
     if (merged.etv_numeric !== previous.etv_numeric) {
       if (!('source_url' in patch)) merged.source_url = null;
       if (!('valuation_date' in patch)) merged.valuation_date = null;
