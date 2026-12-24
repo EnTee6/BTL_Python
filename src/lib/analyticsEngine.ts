@@ -883,8 +883,10 @@ export function runValuationAnalysis(
   baselineFeatureImportance: FeatureImportanceItem[]
 ): ValuationResult {
   const validPlayers = players.filter((p) => typeof p.etv_numeric === 'number' && p.etv_numeric > 0);
+  const playerGroup = (p: PlayerRecord) => p.player_name.trim().toLowerCase();
+  const groups = [...new Set(validPlayers.map(playerGroup))].sort();
 
-  if (validPlayers.length >= 10) {
+  if (groups.length >= 10) {
     const features = [
       'age',
       'standard_minutes',
@@ -923,15 +925,20 @@ export function runValuationAnalysis(
       return list.map((_, i) => cols.map((c) => c[i]));
     };
 
-    const XAll = extractMatrix(validPlayers, true);
-    const yAll = validPlayers.map((p) => p.etv_numeric as number);
+    // Keep all club records for the same player in the same partition.
+    const random = mulberry32(42);
+    for (let i = groups.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [groups[i], groups[j]] = [groups[j], groups[i]];
+    }
+    const holdoutGroups = new Set(groups.slice(0, Math.ceil(groups.length * 0.2)));
+    const train = validPlayers.filter((p) => !holdoutGroups.has(playerGroup(p)));
+    const test = validPlayers.filter((p) => holdoutGroups.has(playerGroup(p)));
 
-    // 80/20 deterministic split
-    const splitIdx = Math.max(6, Math.floor(validPlayers.length * 0.8));
-    const XTrain = XAll.slice(0, splitIdx);
-    const yTrain = yAll.slice(0, splitIdx);
-    const XTest = XAll.slice(splitIdx);
-    const yTest = yAll.slice(splitIdx);
+    const XTrain = extractMatrix(train, true);
+    const XTest = extractMatrix(test, false);
+    const yTrain = train.map((p) => p.etv_numeric as number);
+    const yTest = test.map((p) => p.etv_numeric as number);
 
     const evalModel = (lambda: number) => {
       const model = solveRidge(XTrain, yTrain, lambda);
@@ -951,6 +958,8 @@ export function runValuationAnalysis(
     const ridgeMild = evalModel(1.0);
     const ols = evalModel(0.05);
 
+    const XAll = extractMatrix(validPlayers, true);
+    const yAll = validPlayers.map((p) => p.etv_numeric as number);
     const fullModel = solveRidge(XAll, yAll, 2.0);
     const absSum = fullModel.weights.reduce((s, w) => s + Math.abs(w), 0) || 1;
     const learnedImportance: FeatureImportanceItem[] = features

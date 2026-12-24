@@ -105,7 +105,7 @@ export const ValuationView: React.FC<{ onOpenImport: () => void }> = ({ onOpenIm
             ) : (
               <p className="text-[#F8F7FC]">
                 <strong className="text-[#FFB800]">Chế độ Tham chiếu (Thiếu nhãn ETV trong DB):</strong> Hiện chỉ có{' '}
-                <span className="font-mono">{valuation.validEtvCount}/{valuation.totalPlayers}</span> cầu thủ có cột <code className="font-mono text-xs text-[#04F5FF]">etv_numeric</code>. Biểu đồ độ quan trọng đang dùng kết quả Random Forest gốc của dự án; nạp thêm tệp CSV/JSON có cột ETV (≥ 10 mẫu) để kích hoạt huấn luyện trực tiếp.
+                <span className="font-mono">{valuation.validEtvCount}/{valuation.totalPlayers}</span> cầu thủ có cột <code className="font-mono text-xs text-[#04F5FF]">etv_numeric</code>. Biểu đồ độ quan trọng đang dùng kết quả Random Forest gốc của dự án; nạp thêm ETV của ít nhất 10 cầu thủ khác nhau để kích hoạt huấn luyện trực tiếp.
               </p>
             )}
           </div>

@@ -1,13 +1,9 @@
-"""
-clustering.py - Phân cụm cầu thủ bằng K-means và PCA (tự động giới hạn K theo cỡ mẫu
-và sinh hồ sơ diễn giải động theo trung bình chỉ số từng cụm).
-"""
+"""Cluster player-club records on per-90 metrics and project the clusters with PCA."""
 
 from __future__ import annotations
 
 import os
 import sys
-import warnings
 
 import matplotlib
 matplotlib.use("Agg")
@@ -19,118 +15,127 @@ from sklearn.decomposition import PCA
 from sklearn.metrics import silhouette_score
 from sklearn.preprocessing import StandardScaler
 
-warnings.filterwarnings("ignore")
-
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import KMEANS_K_RANGE, OUTPUT_DIR, PCA_COMPONENTS_2D, PCA_COMPONENTS_3D, RANDOM_STATE
 from database.db_manager import DatabaseManager
-from utils.data_cleaning import build_clean_dataframe
+
+EXPECTED_RATES = ["standard_npxg_per90", "standard_xg_assist_per90"]
+PROGRESSION_TOTALS = [
+    "standard_progressive_carries",
+    "standard_progressive_passes",
+    "standard_progressive_passes_received",
+]
 
 
-def load_and_prepare_data():
-    with DatabaseManager() as db:
-        players = db.get_all_players(normalized=True)
-    if not players:
-        return pd.DataFrame(), None, []
-
-    df, numeric_cols = build_clean_dataframe(players, include_age=True, min_valid_ratio=0.3)
-    X = df[numeric_cols].copy()
-    X = X.fillna(X.median(numeric_only=True)).fillna(0.0)
-    X = X.loc[:, X.std(ddof=0) > 0]
-    numeric_cols = list(X.columns)
-
-    scaler = StandardScaler()
-    X_scaled = scaler.fit_transform(X)
-    return df, X_scaled, numeric_cols
+def prepare_clustering_features(players):
+    columns = ["standard_minutes", *EXPECTED_RATES, *PROGRESSION_TOTALS]
+    available = players.reindex(columns=columns).astype(float)
+    minutes = available["standard_minutes"].where(available["standard_minutes"] > 0)
+    rates = available[EXPECTED_RATES].copy()
+    for col in PROGRESSION_TOTALS:
+        rates[f"{col}_per90"] = available[col].div(minutes) * 90
+    usable = rates.loc[:, rates.notna().mean() >= 0.3]
+    return usable.loc[:, usable.nunique() > 1]
 
 
-def find_optimal_k(X_scaled: np.ndarray):
-    n_samples = len(X_scaled)
-    max_k = min(max(KMEANS_K_RANGE), n_samples - 1)
-    k_range = list(range(2, max(3, max_k + 1)))
+def find_optimal_k(scaled):
+    max_k = min(len(scaled) - 1, len(np.unique(scaled, axis=0)))
+    trials = []
+    best_labels = None
+    best_silhouette = -np.inf
+    for k in KMEANS_K_RANGE:
+        if k > max_k:
+            break
+        model = KMeans(n_clusters=k, random_state=RANDOM_STATE, n_init=10, max_iter=300)
+        labels = model.fit_predict(scaled)
+        if len(np.unique(labels)) != k:
+            continue
+        score = silhouette_score(scaled, labels)
+        trials.append({"k": k, "inertia": model.inertia_, "silhouette": score})
+        if score > best_silhouette:
+            best_silhouette = score
+            best_labels = labels
 
-    inertias = []
-    silhouette_scores = []
-    for k in k_range:
-        kmeans = KMeans(n_clusters=k, random_state=RANDOM_STATE, n_init=10, max_iter=300)
-        labels = kmeans.fit_predict(X_scaled)
-        inertias.append(float(kmeans.inertia_))
-        silhouette_scores.append(float(silhouette_score(X_scaled, labels)))
-
-    optimal_k = k_range[int(np.argmax(silhouette_scores))]
-    return k_range, inertias, silhouette_scores, optimal_k
+    return pd.DataFrame(trials), best_labels
 
 
-def describe_cluster_dynamically(cluster_df: pd.DataFrame) -> str:
-    dominant_pos = (
-        cluster_df["primary_position"].mode().iloc[0]
-        if "primary_position" in cluster_df.columns and not cluster_df["primary_position"].dropna().empty
-        else "N/a"
-    )
-    avg_goals = cluster_df["standard_goals"].mean() if "standard_goals" in cluster_df.columns else 0
-    avg_mins = cluster_df["standard_minutes"].mean() if "standard_minutes" in cluster_df.columns else 0
-    if dominant_pos == "GK":
-        return "Nhóm Thủ môn"
-    if avg_goals >= 10:
-        return "Nhóm Tấn công chủ lực"
-    if avg_mins >= 2200:
-        return "Nhóm Trụ cột đá chính"
-    return "Nhóm Xoay tua / Dự bị chiến thuật"
+def plot_k_selection(trials, optimal_k):
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4), layout="constrained")
+    for ax, column, label in zip(axes, ["inertia", "silhouette"], ["Inertia", "Silhouette"]):
+        ax.plot(trials["k"], trials[column], marker="o", color="#38003C")
+        ax.axvline(optimal_k, color="#D21F6D", linestyle="--", label=f"K = {optimal_k}")
+        ax.set(xlabel="Số cụm K", ylabel=label, xticks=trials["k"])
+        ax.legend()
+    fig.savefig(os.path.join(OUTPUT_DIR, "elbow_silhouette.png"), dpi=150)
+    plt.close(fig)
+
+
+def plot_pca(coords, explained, labels, dimensions):
+    subplot_kw = {"projection": "3d"} if dimensions == 3 else {}
+    fig, ax = plt.subplots(figsize=(10, 7), subplot_kw=subplot_kw, layout="constrained")
+    for cluster in np.unique(labels):
+        mask = labels == cluster
+        ax.scatter(*coords[mask, :dimensions].T, s=19, alpha=0.65,
+                   label=f"Cụm {cluster} ({mask.sum()})")
+    axis_labels = [f"PC{i + 1} ({ratio:.1%})" for i, ratio in enumerate(explained)]
+    ax.set(xlabel=axis_labels[0], ylabel=axis_labels[1], title=f"PCA {dimensions}D")
+    if dimensions == 3:
+        ax.set_zlabel(axis_labels[2])
+    ax.legend()
+    fig.savefig(os.path.join(OUTPUT_DIR, f"pca_{dimensions}d_scatter.png"), dpi=150)
+    plt.close(fig)
 
 
 def main():
-    df, X_scaled, numeric_cols = load_and_prepare_data()
-    if X_scaled is None or len(X_scaled) < 4:
-        print("[ERROR] Cần tối thiểu 4 cầu thủ để chạy phân cụm K-Means.")
+    with DatabaseManager() as db:
+        players = pd.DataFrame(db.get_all_players(normalized=True))
+    if len(players) < 4:
+        print("[WARN] Cần ít nhất 4 bản ghi để phân cụm.")
+        return None
+    features = prepare_clustering_features(players)
+    if features.shape[1] < PCA_COMPONENTS_2D:
+        print("[WARN] Cần ít nhất 2 chỉ số mỗi 90 phút có phương sai dương.")
         return None
 
-    k_range, inertias, silhouette_scores, optimal_k = find_optimal_k(X_scaled)
-    kmeans = KMeans(n_clusters=optimal_k, random_state=RANDOM_STATE, n_init=10, max_iter=300)
-    labels = kmeans.fit_predict(X_scaled)
+    scaled = StandardScaler().fit_transform(features.fillna(features.median()))
+    trials, labels = find_optimal_k(scaled)
+    if labels is None:
+        print("[WARN] Không tìm được cách phân cụm có Silhouette hợp lệ.")
+        return None
+
+    optimal_k = int(trials.loc[trials["silhouette"].idxmax(), "k"])
+    trials["selected"] = trials["k"].eq(optimal_k)
+    pca = PCA(n_components=min(PCA_COMPONENTS_3D, scaled.shape[1]), svd_solver="full")
+    coords = pca.fit_transform(scaled)
+    result = players[["player_name", "club", "position"]].assign(cluster=labels)
+    for i, coordinate in enumerate(coords.T, start=1):
+        result[f"pc{i}"] = coordinate
+
+    profiles_data = features.assign(
+        cluster=labels,
+        standard_minutes=players["standard_minutes"],
+        primary_position=players["primary_position"],
+    )
+    by_cluster = profiles_data.groupby("cluster")
+    profiles = by_cluster.size().rename("player_count").to_frame()
+    profiles["dominant_position"] = by_cluster["primary_position"].agg(lambda pos: pos.mode().iloc[0])
+    profiles["minutes_mean"] = by_cluster["standard_minutes"].mean()
+    profiles = profiles.join(by_cluster[list(features.columns)].mean().add_suffix("_mean"))
 
     os.makedirs(OUTPUT_DIR, exist_ok=True)
-    df_result = df.copy()
-    df_result["cluster"] = labels
+    trials.to_csv(os.path.join(OUTPUT_DIR, "clustering_metrics.csv"), index=False, encoding="utf-8-sig")
+    result.to_csv(os.path.join(OUTPUT_DIR, "player_clusters.csv"), index=False, encoding="utf-8-sig")
+    profiles.to_csv(os.path.join(OUTPUT_DIR, "cluster_profiles.csv"), encoding="utf-8-sig")
+    plot_k_selection(trials, optimal_k)
+    plot_pca(coords, pca.explained_variance_ratio_, labels, PCA_COMPONENTS_2D)
+    if coords.shape[1] == PCA_COMPONENTS_3D:
+        plot_pca(coords, pca.explained_variance_ratio_, labels, PCA_COMPONENTS_3D)
 
-    print(f"[OK] Optimal K={optimal_k} (Silhouette={max(silhouette_scores):.4f})")
-    for c in range(optimal_k):
-        sub = df_result[df_result["cluster"] == c]
-        profile = describe_cluster_dynamically(sub)
-        print(f"  Cụm {c} ({len(sub)} cầu thủ) — {profile}: {', '.join(sub['player_name'].head(5))}")
-
-    # Save PCA plots
-    if X_scaled.shape[1] >= PCA_COMPONENTS_2D:
-        pca2 = PCA(n_components=PCA_COMPONENTS_2D)
-        coords2 = pca2.fit_transform(X_scaled)
-        fig, ax = plt.subplots(figsize=(10, 7))
-        for c in range(optimal_k):
-            mask = labels == c
-            ax.scatter(coords2[mask, 0], coords2[mask, 1], label=f"Cụm {c} ({mask.sum()})", s=65, alpha=0.8)
-        ax.legend()
-        ax.set_title("PCA 2D Scatter Plot")
-        plt.tight_layout()
-        plt.savefig(os.path.join(OUTPUT_DIR, "pca_2d_scatter.png"), dpi=150)
-        plt.close()
-
-    if X_scaled.shape[1] >= PCA_COMPONENTS_3D and len(X_scaled) >= 3:
-        pca3 = PCA(n_components=PCA_COMPONENTS_3D)
-        coords3 = pca3.fit_transform(X_scaled)
-        fig = plt.figure(figsize=(10, 8))
-        ax = fig.add_subplot(111, projection="3d")
-        for c in range(optimal_k):
-            mask = labels == c
-            ax.scatter(coords3[mask, 0], coords3[mask, 1], coords3[mask, 2], label=f"Cụm {c}")
-        ax.legend()
-        ax.set_title("PCA 3D Scatter Plot")
-        plt.tight_layout()
-        plt.savefig(os.path.join(OUTPUT_DIR, "pca_3d_scatter.png"), dpi=150)
-        plt.close()
-
-    cols_to_save = [c for c in ["player_name", "club", "position", "cluster"] if c in df_result.columns]
-    df_result[cols_to_save].to_csv(
-        os.path.join(OUTPUT_DIR, "player_clusters.csv"), index=False, encoding="utf-8-sig"
-    )
-    return df_result
+    explained = ", ".join(f"{ratio:.1%}" for ratio in pca.explained_variance_ratio_)
+    print(f"[OK] {len(players)} bản ghi, {players['club'].nunique()} CLB | "
+          f"K={optimal_k}, Silhouette={trials['silhouette'].max():.4f} | PCA: {explained}")
+    print(profiles[["player_count", "dominant_position", "minutes_mean"]].round(1).to_string())
+    return result
 
 
 if __name__ == "__main__":
