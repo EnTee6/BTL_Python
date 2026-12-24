@@ -8,21 +8,28 @@ từ FootballTransfers.
 React và Express phục vụ dashboard. Flask và pipeline SQLite dùng chung các hàm
 Python để thống kê, định giá, phân cụm K-Means và trực quan hóa PCA.
 
+[Báo cáo cuối (PDF)](report/final_report.pdf) ·
 [Hướng dẫn demo và bảo vệ](docs/bao-ve.md) ·
 [Tải bộ dữ liệu demo offline gồm SQLite và JSON](docs/demo/epl-2024-25-offline.zip)
 
 ## Chạy ứng dụng
 
 Repo đã có sẵn dữ liệu mẫu. Sau khi cài các gói phụ thuộc, có thể chạy demo ngay
-với dữ liệu đó. Cần Python 3.10 trở lên và Node.js 22 trở lên. Chạy các lệnh sau
-từ thư mục gốc của repo.
+với dữ liệu đó. Môi trường đã kiểm thử: Windows x64, Python 3.14.3, Node.js
+24.19.0 và npm 11.17.0. Chạy các lệnh sau từ thư mục gốc của repo.
 
 ### 1. Cài các gói phụ thuộc
 
 ```bash
+python -m venv venv
+# PowerShell: .\venv\Scripts\Activate.ps1 | bash: source venv/bin/activate
 python -m pip install -r source_code/requirements.txt
-npm install
+npm ci
 ```
+
+Các gói Python trực tiếp được ghim trong `requirements.txt`, các phụ thuộc bắc cầu
+được ràng buộc trong `source_code/constraints.txt`. npm dùng `package-lock.json`.
+Kích hoạt cùng môi trường Python trong terminal Flask và khi chạy pipeline/test.
 
 ### 2. Mở terminal Flask
 
@@ -59,7 +66,14 @@ Khi Flask dừng, web vẫn cho phép tra cứu cầu thủ, nhập và kiểm t
 - **Phân cụm và PCA** với số cụm K có thể chọn, biểu đồ Elbow và Silhouette,
   cùng chế độ xem PCA 2D và 3D khi đủ đặc trưng.
 - **Quản lý dữ liệu** qua kiểm tra độ đầy đủ, lịch sử nhập và tùy chọn trộn hoặc
-  thay thế dữ liệu bằng CSV/JSON.
+  thay thế dữ liệu bằng CSV/JSON. Khi trộn, khóa là tên và CLB; cột vắng mặt hoặc
+  ô trống giữ giá trị cũ, `N/a` (CSV) hoặc `null` (JSON) ghi nhận thiếu. Tổng
+  bàn thắng + kiến tạo được tính lại khi một thành phần thay đổi mà tệp không ghi
+  tổng mới. Các cột
+  thống kê nhập nguyên từ nguồn (ví dụ tỷ lệ trên 90 phút) không tự bị ghi đè.
+  Thay thế không giữ lại bản ghi hay cột cũ.
+
+Để tra cứu qua CLI khi Flask đang chạy, dùng `python source_code/api/lookup.py --name Salah --club Liverpool`. Hai bộ lọc được kết hợp; có thể thêm `--export` để lưu các dòng khớp. Không tìm thấy kết quả không phải lỗi hệ thống; khi API không sử dụng được, CLI trả mã khác 0.
 
 ## Dữ liệu và pipeline
 

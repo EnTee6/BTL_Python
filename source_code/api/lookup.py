@@ -4,6 +4,7 @@ lookup.py - CLI tra cứu dữ liệu cầu thủ qua Flask API (đã đồng b�
 Cú pháp:
     python api/lookup.py --name "Mohamed Salah" --export
     python api/lookup.py --club "Liverpool"
+    python api/lookup.py --name "Salah" --club "Liverpool"
 """
 
 from __future__ import annotations
@@ -48,13 +49,13 @@ def query_api(endpoint: str, params: dict):
         if resp.status_code == 404:
             print(f"[WARN] {data.get('message', 'Không tìm thấy kết quả')}")
             return []
-        print(f"[ERROR] Lỗi API: {data.get('error', 'Unknown error')}")
+        print(f"[ERROR] Lỗi API: {data.get('error', 'Unknown error')}", file=sys.stderr)
         return None
     except requests.ConnectionError:
-        print(f"[ERROR] Không thể kết nối API tại {API_BASE_URL}. Hãy chạy: python api/app.py")
+        print(f"[ERROR] Không thể kết nối API tại {API_BASE_URL}. Hãy chạy: python api/app.py", file=sys.stderr)
         return None
     except requests.RequestException as exc:
-        print(f"[ERROR] Lỗi request: {exc}")
+        print(f"[ERROR] Lỗi request: {exc}", file=sys.stderr)
         return None
 
 
@@ -98,30 +99,27 @@ def save_to_csv(data: list[dict], filename: str) -> str | None:
     return filepath
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Tra cứu dữ liệu cầu thủ EPL 2024-2025")
     parser.add_argument("--name", type=str, default=None, help="Tên cầu thủ cần tra cứu")
     parser.add_argument("--club", type=str, default=None, help="Tên câu lạc bộ cần tra cứu")
     parser.add_argument("--export", action="store_true", help="Xuất kết quả ra file CSV trong output/")
-    args = parser.parse_args()
-
-    if not args.name and not args.club:
+    args = parser.parse_args(argv)
+    params = {key: value.strip() for key, value in (("name", args.name), ("club", args.club))
+              if value and value.strip()}
+    if not params:
         parser.error("Phải cung cấp ít nhất 1 tham số: --name hoặc --club")
 
-    if args.name:
-        data = query_api("players", {"name": args.name})
-        if data:
-            display_table(data, f"Kết quả tra cứu cầu thủ: {args.name}")
-            if args.export:
-                save_to_csv(data, args.name)
-
-    if args.club:
-        data = query_api("clubs", {"club": args.club})
-        if data:
-            display_table(data, f"Kết quả tra cứu CLB: {args.club}")
-            if args.export:
-                save_to_csv(data, args.club)
+    data = query_api("players", params)
+    if data is None:
+        return 1
+    if data:
+        label = " / ".join(params.values())
+        display_table(data, f"Kết quả tra cứu: {label}")
+        if args.export:
+            save_to_csv(data, "_".join(params.values()))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

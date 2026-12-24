@@ -1,0 +1,253 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Phân tích cầu thủ Ngoại hạng Anh 2024–2025 | Nguyễn Thái Sơn</title><meta name="author" content="Nguyễn Thái Sơn"><style>@page{size:A4;margin:0}
+*{box-sizing:border-box}
+body{margin:0;background:#edf0ec;color:#182d37;font:11pt/1.47 'Segoe UI',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sheet{position:relative;width:210mm;height:296.8mm;background:white;margin:0 auto;break-after:page;padding:14mm 18mm 20mm}
+.sheet:last-child{break-after:auto}
+header,footer{display:flex;align-items:center;justify-content:space-between;font-size:8pt;letter-spacing:.07em}
+header{height:9mm;border-bottom:1.2pt solid #24485b;color:#385364}
+header b{font-weight:800;color:#124742;letter-spacing:.16em}
+footer{position:absolute;left:18mm;right:18mm;bottom:10mm;border-top:.55pt solid #c4cfd1;padding-top:2mm;color:#49606b}
+main{padding-top:9mm}
+.kicker{font-size:8pt;font-weight:750;color:#087065;letter-spacing:.12em;text-transform:uppercase}
+h1,h2,p,figure{margin:0}
+h1{font-size:26pt;line-height:1.12;letter-spacing:-.032em;color:#143643;margin:2mm 0 2.7mm;max-width:166mm}
+h2{font-size:13pt;line-height:1.3;color:#184952;margin:5.8mm 0 2mm}
+.deck{color:#47606a;font-size:12pt;line-height:1.4;margin:0 0 5mm;max-width:164mm}
+p{margin:0 0 2.7mm}
+b,strong{font-weight:650}
+small,.small,figcaption{font-size:9pt;line-height:1.38;color:#526670}
+figure{margin:4mm 0}
+figure img{display:block;width:auto;max-width:100%;height:auto;margin:0 auto}
+figcaption{margin-top:2mm}
+table{border-collapse:collapse;width:100%;margin:3mm 0 4mm;font-size:10pt;font-variant-numeric:tabular-nums;line-height:1.4}
+th{background:#1c4550;color:#fff;font-weight:600;text-align:left}
+td,th{padding:2.25mm 2.7mm;vertical-align:top}
+td{border-bottom:.5pt solid #cfdbda}
+tbody tr:nth-child(even){background:#f1f6f4}
+aside{background:#edf5f1;border-left:3pt solid #488a72;padding:3.3mm 4.8mm;margin:4mm 0}
+aside b{color:#16594c}
+aside p{margin:.8mm 0 0}
+code,pre{font-family:Consolas,'Courier New',monospace;font-size:9pt}
+pre{line-height:1.5;background:#eff3f4;padding:3mm 4mm;color:#233f4b;white-space:pre-wrap}
+a{color:#0a625a;text-decoration:underline;text-underline-offset:2px}
+ul{padding-left:5.5mm;margin:2mm 0}
+li{margin:1mm 0}
+.cover{background:linear-gradient(180deg,#eff7f1 0%,#fff 75%)}
+.cover main{padding-top:16mm}
+.cover h1{font-size:34pt;line-height:1.13;margin:4mm 0 5mm;max-width:158mm}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1.4pt solid #1c5557;border-bottom:.6pt solid #9bb5aa;margin:9mm 0 7mm}
+.metrics>div{padding:3.5mm 1mm}
+.metrics strong{display:block;font-size:23pt;color:#17615a}
+.meta{margin:9mm 0 5mm;color:#45646b;font-size:10pt}
+.ref{font-size:10pt;line-height:1.45}
+.row{display:flex;gap:6mm}
+.row>div{flex:1}
+.compact{font-size:9.5pt}
+@media screen{.sheet{margin:8mm auto;box-shadow:0 2px 12px #bcc8c6}
+}
+</style></head><body>
+<section class="sheet cover">
+<header><b>EPL / LAB</b><span>BÁO CÁO ĐỒ ÁN PYTHON</span></header>
+<main>
+<div class="kicker">Báo cáo cuối · Mùa giải 2024–2025</div>
+<h1>Phân tích cầu thủ Ngoại hạng Anh</h1>
+<p class="deck">Từ thống kê theo câu lạc bộ đến phân cụm phong cách và thử nghiệm định giá cầu thủ bằng học máy.</p>
+<p class="meta"><b>Nguyễn Thái Sơn</b> · GitHub: EnTee6 · Dự án BTL_Python</p>
+<div class="metrics">
+<div><strong>502</strong>bản ghi cầu thủ–CLB</div>
+<div><strong>20</strong>câu lạc bộ</div>
+<div><strong>29</strong>nhãn định giá ETV</div>
+</div>
+<h2>Tóm tắt</h2>
+<p>Bộ dữ liệu mùa giải đủ để so sánh các chỉ số cơ bản của cầu thủ thuộc 20 đội. Câu hỏi định giá lại có ít bằng chứng hơn: chỉ 5,78% bản ghi có giá trị chuyển nhượng ước tính do FootballTransfers công bố. Ba mô hình hồi quy đều có R² âm trên sáu mẫu giữ lại. Kết quả mô tả quy trình thực nghiệm, không phải bảng giá cầu thủ để sử dụng thực tế.</p>
+<p>Với năm chỉ số tính trên 90 phút, phân cụm K-Means chọn hai nhóm có mức tham gia tấn công khác nhau. Điểm Silhouette 0,382 cho thấy ranh giới nhóm chưa rõ ở nhiều cầu thủ.</p>
+<h2>Cấu trúc báo cáo</h2>
+<p class="small">02 · Dữ liệu và độ phủ &nbsp; / &nbsp; 03 · Kiến trúc và giao diện &nbsp; / &nbsp; 04 · Phong độ theo CLB<br>05 · Thử nghiệm định giá &nbsp; / &nbsp; 06 · K-Means và PCA &nbsp; / &nbsp; 07 · Tái lập &nbsp; / &nbsp; 08 · Giới hạn và nguồn</p>
+</main>
+<footer><span>Hồ sơ kỹ thuật · Bộ dữ liệu mùa 2024–2025</span><b>01 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">01 / Dữ liệu</div>
+<h1>Một dòng là một cầu thủ tại một CLB</h1>
+<p class="deck">Không đồng nhất số dòng với số người. Bảy dòng chênh lệch giữa 502 bản ghi và 495 chuỗi tên phân biệt không phải là bảy bản ghi lỗi.</p>
+<h2>Nguồn và quy tắc chọn mẫu</h2>
+<p>Bản lưu thống kê FBref của Siddhraj Thakor (phiên bản 2, CC BY-SA 4.0) có 574 dòng. Sau khi giữ các dòng thi đấu <b>trên 90 phút tại chính CLB đó</b>, còn 502 dòng. Khi một cầu thủ chuyển đội, các lần ra sân cho hai CLB không bị gộp. Tên được dùng làm khóa thực dụng, không phải mã định danh con người.</p>
+<p>Nhãn ETV được đối chiếu từ các bài viết của FootballTransfers. Mỗi nhãn có tên, CLB, số EUR, ngày công bố và URL nguồn. Trong tệp này ngày trải từ 19/03 đến 28/06/2025. ETV là <i>giá trị ước tính</i>, không phải số tiền một CLB đã trả.</p>
+<table>
+<thead>
+<tr><th>Trường / chỉ số</th><th>Có dữ liệu</th><th>Phạm vi thực tế</th></tr>
+</thead>
+<tbody>
+<tr><td>Phút, bàn thắng, kiến tạo</td><td>502 / 502</td><td>Đủ 20 CLB trong mẫu sau lọc</td></tr>
+<tr><td>ETV dương</td><td>29 / 502</td><td>19 CLB; Fulham không có nhãn trong 23 dòng</td></tr>
+<tr><td>Số cú sút; tắc bóng thành công</td><td>16 / 502 mỗi cột</td><td>Chỉ các dòng của Liverpool</td></tr>
+<tr><td>Tên cầu thủ và CLB</td><td>502 cặp</td><td>495 chuỗi tên phân biệt</td></tr>
+</tbody>
+</table>
+<aside><b>Đọc ô trống như thế nào?</b>
+<p>Một dòng không có số cú sút nghĩa là chưa có dữ liệu, không có nghĩa là cầu thủ sút 0 lần. Tương tự, thiếu ETV không phải định giá 0 EUR.</p>
+</aside>
+<h2>Ví dụ truy nguyên</h2>
+<p>Mohamed Salah có nhãn 30,2 triệu EUR từ bài ngày 03/04/2025. Thống kê thi đấu lại là tổng của toàn mùa. Do đó, dùng dòng này để đánh giá kỹ thuật mô hình là một phân tích hồi cứu, không phải dự đoán bằng thông tin đã biết trước ngày 03/04.</p>
+<p class="small">Đối chiếu: <code>source_code/data/fbref_PL_2024-25.csv</code> và <code>source_code/data/footballtransfers_etv_2024-25.csv</code>.</p>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>02 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">02 / Hệ thống</div>
+<h1>Một bộ phép tính cho web và pipeline</h1>
+<p class="deck">Cách chạy thay đổi nguồn bản ghi, không thay đổi cách tính thống kê, định giá và phân cụm.</p>
+<figure><img src="../docs/diagrams/architecture.svg" alt="Luồng dữ liệu giữa bản lưu, SQLite, pipeline, React, Express và Flask" style="max-height:83mm"><figcaption>Hình 1. Pipeline đọc SQLite; dashboard gửi tập đang mở đến Flask qua Express. Hai nhánh gọi lại cùng các hàm phân tích Python.</figcaption></figure>
+<h2>Từ dữ liệu nguồn tới kết quả</h2>
+<p>Trình nhập chuẩn hóa dữ liệu và cập nhật SQLite theo cặp <code>(player_name, club)</code>. Hai bảng <code>player_stats</code> và <code>transfer_values</code> có chỉ mục duy nhất trên cặp này. Truy vấn ghép trái (LEFT JOIN) giữ cả những dòng chưa có ETV. Chạy pipeline trên SQLite sẽ tạo các bảng CSV, ảnh PNG và JSON cho lần đối chiếu kế tiếp.</p>
+<p>React hiển thị kết quả; Express chuyển tiếp yêu cầu phân tích sang Flask. Một thay đổi trên trình duyệt không sửa SQLite. Trong chế độ trộn CSV, tên và CLB xác định dòng; cột không cung cấp được giữ nguyên. Ví dụ thử nghiệm: đổi số bàn của Salah từ 29 thành 30 vẫn phải giữ 18 kiến tạo và cho tổng 48. Dữ liệu gốc của báo cáo vẫn là 29 bàn.</p>
+<aside><b>Tra cứu hai điều kiện</b>
+<p>CLI gửi tên và CLB trong cùng một yêu cầu đến /api/players. “Salah + Liverpool” trả về cầu thủ phù hợp; “Salah + Arsenal” không có kết quả. Mất kết nối API là lỗi thực thi, khác với một truy vấn hợp lệ nhưng rỗng.</p>
+</aside>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>03 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">03 / Kết quả mô tả</div>
+<h1>So sánh phong độ: chọn đúng mẫu số</h1>
+<p class="deck">Trung bình ở đây là số bàn trên mỗi bản ghi cầu thủ–CLB được giữ lại, không phải bàn/trận, tổng bàn của CLB hay thứ hạng giải đấu.</p>
+<h2>Phương pháp</h2>
+<p>Nhóm các dòng theo CLB; tính trung bình, trung vị và độ lệch chuẩn mẫu trên các giá trị quan sát được. Áp ngưỡng 20% độ phủ toàn bộ dữ liệu trước khi đưa chỉ số vào bảng so sánh. Riêng bàn thắng có đủ dữ liệu trong tất cả 502 dòng.</p>
+<table>
+<thead>
+<tr><th>CLB</th><th>N</th><th>Bàn / dòng</th><th>Trung vị</th><th>Độ lệch chuẩn</th></tr>
+</thead>
+<tbody>
+<tr><td>Liverpool</td><td>22</td><td>3,86</td><td>1,00</td><td>6,66</td></tr>
+<tr><td>Arsenal</td><td>22</td><td>3,05</td><td>2,50</td><td>2,90</td></tr>
+<tr><td>Brentford</td><td>22</td><td>2,95</td><td>0,00</td><td>5,91</td></tr>
+<tr><td>Newcastle Utd</td><td>23</td><td>2,87</td><td>0,00</td><td>5,21</td></tr>
+<tr><td>Manchester City</td><td>25</td><td>2,84</td><td>1,00</td><td>4,59</td></tr>
+</tbody>
+</table>
+<p class="small">Bảng 1. Năm CLB đứng đầu khi xếp theo số bàn trung bình mỗi dòng; đơn vị bàn. N là số dòng của CLB sau lọc thời gian thi đấu. Nguồn: <code>team_statistics.csv</code>.</p>
+<h2>Điều gì giải thích chênh lệch?</h2>
+<p>Liverpool đạt trung bình 3,86 bàn nhưng trung vị chỉ là 1; một vài dòng có giá trị rất cao kéo trung bình lên. Riêng Salah ghi 29 trong 85 bàn được ghi nhận ở 22 dòng của Liverpool (34,1%). Arsenal có trung bình thấp hơn nhưng trung vị cao hơn và độ lệch chuẩn nhỏ hơn. Hai con số cho hai góc nhìn khác nhau về phân bố người ghi bàn.</p>
+<p>Newcastle Utd và Brentford có trung vị 0 dù trung bình đứng cao. Nếu chỉ so trung bình mà bỏ qua vai trò thi đấu và số phút không đều, dễ kết luận sai về một cầu thủ điển hình.</p>
+<aside><b>Giới hạn diễn giải</b>
+<p>Điều kiện trên 90 phút loại một số cầu thủ; tổng bàn trong bảng khác với tổng chính thức của đội. Không xếp hạng cả giải bằng cột sút hoặc tắc bóng chi tiết chỉ có 16 dòng hợp lệ.</p>
+</aside>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>04 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">04 / Định giá</div>
+<h1>Sai số định giá vượt mốc tham chiếu</h1>
+<p class="deck">Ridge tốt nhất trong kiểm định chéo theo tiêu chí đã chọn. Kết quả đó không làm cho giá dự đoán đủ tin cậy.</p>
+<h2>Thiết kế đánh giá</h2>
+<p>Chỉ 29 dòng có ETV dương được đưa vào hồi quy. Chia theo nhóm tên cầu thủ (seed 42): 23 dòng huấn luyện, 6 dòng giữ lại. Trên tập huấn luyện, dùng 5 fold theo nhóm. Điền thiếu bằng trung vị và mã hóa vị trí được học trong từng fold; riêng Ridge chuẩn hóa đặc trưng số. Như vậy sáu mẫu kiểm tra không điều khiển việc chọn mô hình.</p>
+<p>Mười đặc trưng số gồm tuổi, phút, số trận đá chính, bàn không phạt đền/90 phút, kiến tạo/90 phút, npxG/90 phút, xAG/90 phút và ba tổng hành động tịnh tiến. Vị trí chính là đặc trưng phân loại. Ridge dùng α = 1; Random Forest dùng 120 cây sâu tối đa 10; Gradient Boosting dùng 100 cây sâu tối đa 4.</p>
+<table>
+<thead>
+<tr><th>Mô hình</th><th>MAE (CV)</th><th>MAE kiểm tra</th><th>RMSE kiểm tra</th><th>R² kiểm tra</th></tr>
+</thead>
+<tbody>
+<tr><td>Ridge</td><td>32,15</td><td>47,15</td><td>48,27</td><td>−8,67</td></tr>
+<tr><td>Gradient Boosting</td><td>33,12</td><td>25,15</td><td>28,46</td><td>−2,36</td></tr>
+<tr><td>Random Forest</td><td>33,90</td><td>33,39</td><td>36,76</td><td>−4,61</td></tr>
+</tbody>
+</table>
+<p class="small">Bảng 2. MAE và RMSE tính bằng triệu EUR; càng thấp càng tốt. R² không có đơn vị. CV là trung bình 5 fold trên 23 dòng, không phải đánh giá trên sáu dòng giữ lại.</p>
+<figure><img src="../source_code/output/model_comparison.png" alt="Đối chiếu ba mô hình hồi quy trên tập giữ lại" style="max-height:45mm"><figcaption>Hình 2. Ba thước đo ứng với cùng tập giữ lại. Nguồn: model_comparison.csv và model_comparison.png.</figcaption></figure>
+<p>Gradient Boosting có MAE thấp nhất trên sáu dòng này, nhưng đổi mô hình sau khi xem tập kiểm tra sẽ phá vỡ quy trình chọn trước. Cả ba R² đều âm: tổng sai số bình phương lớn hơn mốc dự đoán bằng trung bình ETV của chính tập đánh giá. Đây không phải phép so với một baseline đã huấn luyện độc lập.</p>
+<p class="small">Trong Random Forest, ba trọng số lớn nhất là npxG/90 (22,8%), số đường chuyền tịnh tiến (14,9%) và tuổi (11,1%). Chúng mô tả các lần chia nút của mô hình, không chứng minh quan hệ nhân quả.</p>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>05 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">05 / Phân nhóm</div>
+<h1>Hai nhóm hành vi trên sân</h1>
+<p class="deck">K-Means tìm cụm trong không gian năm chỉ số đã chuẩn hóa. PCA chỉ chiếu các cụm lên mặt phẳng để quan sát.</p>
+<p>Đầu vào theo 90 phút: npxG (bàn kỳ vọng không phạt đền), xAG (bàn kỳ vọng được kiến tạo), số lần dẫn bóng, chuyền và nhận bóng tịnh tiến. Giữ cột có độ phủ ≥ 30% và có biến thiên, điền trung vị rồi chuẩn hóa z-score. Thử K từ 2 đến 15 với 10 lần khởi tạo, tối đa 300 vòng/lần, seed 42.</p>
+<figure><img src="../source_code/output/elbow_silhouette.png" alt="Đường inertia và Silhouette khi số cụm thay đổi từ 2 đến 15" style="max-height:47mm"><figcaption>Hình 3. Inertia giảm khi K tăng nên không đủ để quyết định. Chọn K = 2 vì Silhouette cao nhất (0,3819; K = 3 chỉ đạt 0,2773).</figcaption></figure>
+<figure><img src="../source_code/output/pca_2d_scatter.png" alt="Các điểm cầu thủ–CLB được chiếu lên hai trục PCA và tô theo cụm K-Means" style="max-height:68mm"><figcaption>Hình 4. Hai trục chính giữ khoảng 76,0% phương sai; ba trục giữ khoảng 88,7%. Các cụm còn chồng lấn ở hình chiếu.</figcaption></figure>
+<table>
+<thead>
+<tr><th>Cụm</th><th>Số dòng</th><th>Vị trí phổ biến</th><th>npxG / 90</th><th>Nhận bóng tịnh tiến / 90</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>327</td><td>Hậu vệ</td><td>0,059</td><td>1,68</td></tr>
+<tr><td>1</td><td>175</td><td>Tiền đạo</td><td>0,263</td><td>7,21</td></tr>
+</tbody>
+</table>
+<p class="small">Cụm 1 có xu hướng tham gia khâu tấn công nhiều hơn, không đồng nghĩa “chơi tốt hơn”. Cụm 0 không phải nhóm hậu vệ thuần túy. Chỉ số có bóng chưa mô tả tốt thủ môn; số thứ tự cụm chỉ là nhãn.</p>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>06 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">06 / Kiểm chứng</div>
+<h1>Tái lập từ dữ liệu đã đóng gói</h1>
+<p class="deck">Không cần truy cập website bóng đá để tái tạo kết quả. Cần chuẩn bị thư viện trước khi ngắt mạng.</p>
+<h2>Môi trường đối chiếu</h2>
+<p>Windows x64, CPython 3.14.3, Node.js 24.19.0, npm 11.17.0. Ghim scikit-learn 1.8.0, NumPy 2.4.4, pandas 3.0.2, SciPy 1.17.1 cùng các phiên bản liên quan. Khóa môi trường có ý nghĩa thực tế: cùng dữ liệu, thay scikit-learn đã làm thay đổi MAE kiểm định chéo và khiến phép đối chiếu thất bại ở lượt rà soát trước.</p>
+<pre>python -m venv venv
+.\venv\Scripts\Activate.ps1
+python -m pip install -r source_code/requirements.txt
+npm ci
+npm test
+npm run lint
+npm run build
+cd source_code
+python -m unittest discover -s tests -v
+cd ..
+python source_code/run.py --skip-scrape</pre>
+
+<h2>Kiểm tra theo hành vi người dùng</h2>
+<table>
+<thead>
+<tr><th>Tình huống</th><th>Kết quả cần quan sát</th></tr>
+</thead>
+<tbody>
+<tr><td>Nhập CSV để đổi bàn của Salah</td><td>30 bàn, 18 kiến tạo, tổng 48; vẫn giữ tuổi, vị trí, quốc tịch và ETV.</td></tr>
+<tr><td>Lọc tên kết hợp CLB</td><td>Salah + Liverpool có kết quả; Salah + Arsenal rỗng. API ngừng phản hồi phải cho mã thoát khác 0.</td></tr>
+<tr><td>Bộ dữ liệu và kết quả</td><td>502 dòng, 29 nhãn ETV, K = 2 và bảng sai số khớp với số liệu gốc; không lấy tệp cũ làm đầu ra mới.</td></tr>
+</tbody>
+</table>
+<p><b>Kết quả kiểm chứng:</b> 20/20 test Python và 7/7 test TypeScript đạt sau cài mới; kiểm tra kiểu và build web thành công. Pipeline ngoại tuyến tạo lại đúng từng byte của cả 13 tệp, gồm 5 biểu đồ PNG. Đã thử các ca nhập CSV và truy vấn CLI trên dịch vụ chạy thật.</p>
+<p>Demo offline: chạy Flask và web trong hai terminal. Dùng bản sao SQLite và JSON trong <code>docs/demo/epl-2024-25-offline.zip</code> để thử mà không sửa dữ liệu gốc.</p>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>07 / 08</b></footer>
+</section>
+<section class="sheet">
+<header><b>EPL / LAB</b><span>PHÂN TÍCH DỮ LIỆU BÓNG ĐÁ</span></header>
+<main>
+<div class="kicker">07 / Thảo luận</div>
+<h1>Giới hạn, hướng tiếp theo và nguồn</h1>
+<p class="deck">Ba mức bằng chứng cần tách biệt: độ phủ câu lạc bộ, độ đầy đủ của từng cột và bằng chứng về khả năng dự đoán.</p>
+<h2>Điều có thể kết luận</h2>
+<p>Có thể so sánh những chỉ số cơ bản có đủ mẫu và dùng cụm để mô tả các kiểu tham gia tấn công. Chưa có cơ sở để suy ra chất lượng cầu thủ từ số cụm, định giá cầu thủ ngoài mẫu, hoặc diễn giải độ quan trọng của đặc trưng như tác động nhân quả.</p>
+<h2>Hướng phát triển theo thứ tự ưu tiên</h2>
+<ol>
+<li><b>Mở rộng và cân bằng nhãn ETV.</b> Lưu định danh ổn định, nguồn và ngày, kiểm tra phủ theo CLB, vị trí và nhóm giá trị. Không thay giá thiếu bằng 0 hoặc điền bằng dự đoán.</li>
+<li><b>Đưa thời gian vào thiết kế.</b> Chốt đặc trưng trước ngày công bố ETV, sau đó đánh giá trên mùa khác với baseline học chỉ từ tập huấn luyện.</li>
+<li><b>Bổ sung thống kê chi tiết.</b> Chỉ trộn nguồn khi cùng định nghĩa; cân nhắc bộ đặc trưng riêng cho thủ môn. Kiểm tra thủ công ngữ cảnh ETV nếu bài viết có cả phí chuyển nhượng.</li>
+</ol>
+<p class="small">Các nguồn trực tuyến có thể từ chối truy cập (đã quan sát HTTP 403 trong lượt rà soát trước). Báo cáo dùng bản lưu, không khẳng định scraper trực tiếp hoạt động ở mọi thời điểm.</p>
+<h2>Nguồn và đường dẫn đối chiếu</h2>
+<div class="ref">
+<p>1. Siddhraj Thakor, <a href="https://www.kaggle.com/datasets/siddhrajthakor/fbref-premier-league-202425-player-stats-dataset">FBref Premier League 2024/25 Player Stats Dataset, phiên bản 2</a>. Thống kê được lọc và chuẩn hóa; phần dữ liệu này giữ <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p>
+<p>2. FootballTransfers, <a href="https://github.com/EnTee6/BTL_Python/blob/054fe8e/source_code/data/footballtransfers_etv_2024-25.csv">danh mục 29 nhãn với URL và ngày công bố</a>. Đây là nguồn ETV duy nhất dùng để huấn luyện; không phải phí chuyển nhượng thực tế.</p>
+<p>3. EnTee6, <a href="https://github.com/EnTee6/BTL_Python/tree/054fe8e/source_code/output">bảng và biểu đồ xuất từ pipeline Python</a>. Dữ liệu và kết quả nền ở bản <code>054fe8e</code>; các sửa đổi nhập CSV, CLI và khóa phụ thuộc không thay bộ dữ liệu nghiên cứu.</p>
+<p>4. <a href="https://github.com/EnTee6/BTL_Python/blob/054fe8e/docs/bao-ve.md">Hướng dẫn bảo vệ, sơ đồ SQLite, bộ demo và danh mục kết quả</a>. Trong bản cục bộ xem <code>docs/bao-ve.md</code>.</p>
+</div>
+</main>
+<footer><span>EnTee6 / BTL_Python · Ngoại hạng Anh 2024–2025</span><b>08 / 08</b></footer>
+</section>
+</body></html>

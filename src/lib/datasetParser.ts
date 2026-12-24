@@ -93,8 +93,10 @@ export function makePlayerId(name: string, club: string): string {
   return `${name.toLowerCase().trim()}::${club.toLowerCase().trim()}`;
 }
 
-export function normalizePlayerRecord(raw: Record<string, unknown>, fallbackIndex = 0): PlayerRecord {
-  const mapped: Record<string, unknown> = {};
+type InputRow = Record<string, unknown>;
+
+function canonicalColumns(raw: InputRow): InputRow {
+  const mapped: InputRow = Object.create(null);
 
   for (const [rawKey, val] of Object.entries(raw)) {
     const cleanKey = rawKey.trim();
@@ -104,6 +106,11 @@ export function normalizePlayerRecord(raw: Record<string, unknown>, fallbackInde
     mapped[canonical] = val;
   }
 
+  return mapped;
+}
+
+export function normalizePlayerRecord(raw: InputRow, fallbackIndex = 0): PlayerRecord {
+  const mapped = canonicalColumns(raw);
   const playerName = String(mapped.player_name ?? `Player ${fallbackIndex + 1}`).trim();
   const club = String(mapped.club ?? 'Unknown').trim() || 'Unknown';
   const position = String(mapped.position ?? 'N/a').trim() || 'N/a';
@@ -157,7 +164,7 @@ export function normalizePlayerRecord(raw: Record<string, unknown>, fallbackInde
 
   // Derive etv_numeric from transfer_value if missing
   if (record.etv_numeric === null && record.transfer_value) {
-    record.etv_numeric = parseNumericValue(record.transfer_value);
+    record.etv_numeric = parseNumericValue(record.transfer_value.replace(/^€\s*/, ''));
   }
   // Format transfer_value from etv_numeric if missing
   if (!record.transfer_value && record.etv_numeric !== null && record.etv_numeric > 0) {
@@ -174,6 +181,46 @@ export function normalizePlayerRecord(raw: Record<string, unknown>, fallbackInde
   }
 
   return record;
+}
+
+/** Merge only fields present in this upload, never defaults manufactured by normalization. */
+export function applyDatasetImport(
+  current: PlayerRecord[],
+  rows: InputRow[],
+  mode: 'merge' | 'replace',
+): PlayerRecord[] {
+  if (mode === 'replace') return rows.map((row, index) => normalizePlayerRecord(row, index));
+
+  const byId = new Map(current.map((p) => [p.id, p]));
+  for (const [index, row] of rows.entries()) {
+    const patch = canonicalColumns(row);
+    const identity = normalizePlayerRecord(patch, index);
+    const previous = byId.get(identity.id);
+    if (!previous) {
+      byId.set(identity.id, identity);
+      continue;
+    }
+    // An empty spreadsheet cell is not an instruction to erase a measurement.
+    // An explicit null (JSON) or N/a (CSV) still represents a missing value.
+    for (const key of Object.keys(patch)) {
+      if (typeof patch[key] === 'string' && !(patch[key] as string).trim()) delete patch[key];
+    }
+    const combined: InputRow = { ...previous, ...patch };
+    // Preserve an aggregate explicitly supplied by the source when a component is unavailable.
+    if (('standard_goals' in patch || 'standard_assists' in patch) && !('standard_goals_assists' in patch)) {
+      combined.standard_goals_assists = null;
+    }
+    // A new ETV in one representation invalidates its old counterpart.
+    if ('transfer_value' in patch && !('etv_numeric' in patch)) combined.etv_numeric = null;
+    if ('etv_numeric' in patch && !('transfer_value' in patch)) combined.transfer_value = null;
+    const merged = normalizePlayerRecord(combined, index);
+    if (merged.etv_numeric !== previous.etv_numeric) {
+      if (!('source_url' in patch)) merged.source_url = null;
+      if (!('valuation_date' in patch)) merged.valuation_date = null;
+    }
+    byId.set(merged.id, merged);
+  }
+  return Array.from(byId.values());
 }
 
 export function formatEuroShort(value: number | null | undefined): string {
@@ -245,7 +292,7 @@ export function parseCsvText(csvText: string): Record<string, string>[] {
 }
 
 export interface ParsedImportPreview {
-  records: PlayerRecord[];
+  records: InputRow[];
   rawCount: number;
   validCount: number;
   skippedCount: number;
@@ -320,6 +367,7 @@ export function parseUploadedDataset(fileName: string, content: string): ParsedI
       }
     }
 
+    const validRows: InputRow[] = [];
     const records: PlayerRecord[] = [];
     let skipped = 0;
 
@@ -329,6 +377,7 @@ export function parseUploadedDataset(fileName: string, content: string): ParsedI
         skipped++;
         return;
       }
+      validRows.push(row);
       records.push(normalizePlayerRecord(row, idx));
     });
 
@@ -336,7 +385,7 @@ export function parseUploadedDataset(fileName: string, content: string): ParsedI
     const validEtvCount = records.filter((r) => typeof r.etv_numeric === 'number' && r.etv_numeric > 0).length;
 
     return {
-      records,
+      records: validRows,
       rawCount: rawObjects.length,
       validCount: records.length,
       skippedCount: skipped,

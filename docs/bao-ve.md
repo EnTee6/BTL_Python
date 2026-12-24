@@ -99,7 +99,7 @@ Chuẩn bị trên máy trình bày trước khi ngắt mạng. Chạy các lệ
 
 ```powershell
 python -m pip install -r source_code/requirements.txt
-npm install
+npm ci
 npm run build
 ```
 

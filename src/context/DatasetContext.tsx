@@ -6,7 +6,7 @@ import type {
   PlayerRecord,
 } from '../types/dataset';
 import { analyzeDatasetQuality } from '../lib/analyticsEngine';
-import { normalizePlayerRecord } from '../lib/datasetParser';
+import { applyDatasetImport, normalizePlayerRecord, type ParsedImportPreview } from '../lib/datasetParser';
 
 const STORAGE_PLAYERS_KEY = 'epl_analytics_players_v1';
 const STORAGE_HISTORY_KEY = 'epl_analytics_history_v1';
@@ -47,7 +47,7 @@ interface DatasetContextValue {
   toggleCompare: (id: string) => void;
   setCompareIds: (ids: string[]) => void;
   clearCompare: () => void;
-  importPlayers: (records: PlayerRecord[], mode: 'merge' | 'replace', sourceName: string) => void;
+  importPlayers: (records: ParsedImportPreview['records'], mode: 'merge' | 'replace', sourceName: string) => void;
   removePlayer: (id: string) => void;
   resetDataset: () => void;
   toast: ToastNotice | null;
@@ -147,18 +147,9 @@ export const DatasetProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const clearCompare = useCallback(() => setCompareIds([]), []);
 
   const importPlayers = useCallback(
-    (incoming: PlayerRecord[], mode: 'merge' | 'replace', sourceName: string) => {
+    (incoming: ParsedImportPreview['records'], mode: 'merge' | 'replace', sourceName: string) => {
       const playersBefore = players.length;
-      let nextPlayers: PlayerRecord[];
-
-      if (mode === 'replace') {
-        nextPlayers = incoming;
-      } else {
-        const byId = new Map<string, PlayerRecord>();
-        for (const p of players) byId.set(p.id, p);
-        for (const p of incoming) byId.set(p.id, { ...(byId.get(p.id) ?? {}), ...p });
-        nextPlayers = Array.from(byId.values());
-      }
+      const nextPlayers = applyDatasetImport(players, incoming, mode);
 
       const nextQuality = analyzeDatasetQuality(nextPlayers);
       const entry: DatasetSnapshotLog = {
