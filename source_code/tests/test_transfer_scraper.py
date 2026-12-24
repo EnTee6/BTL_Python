@@ -77,6 +77,21 @@ class ProfileETVTests(unittest.TestCase):
         """
         self.assertIsNone(extract_profile_etv(html))
 
+    def test_explicit_missing_etv_takes_precedence_over_the_previous_amount(self):
+        for label in (
+            "<span>ETV</span><span>N/a</span>",
+            "<span>Current ETV:</span><strong> N / A </strong>",
+            "ETV: N/a",
+        ):
+            html = f"""
+            <main><h1>Sample Forward</h1>
+              <div class="previous-price"><strong>€80M</strong></div>
+              <div class="valuation">{label}</div>
+            </main>
+            """
+            with self.subTest(label=label):
+                self.assertIsNone(extract_profile_etv(html))
+
     def test_label_first_amount_within_the_same_block_is_valid(self):
         html = "<div><span><b>Current ETV</b></span><strong>€32M</strong></div>"
         self.assertEqual(extract_profile_etv(html), ("€32M", 32_000_000))

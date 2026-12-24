@@ -84,6 +84,9 @@ EURO_AMOUNT = r"€\s*(?:\d+(?:[.,]\d+)?\s*[KMB]|(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.
 ETV_TEXT = re.compile(r"\b(?:ETV|Estimated Transfer Value)\b", re.IGNORECASE)
 LABEL_ONLY = re.compile(rf"{ETV_LABEL}\s*:?", re.IGNORECASE)
 LABEL_WITH_AMOUNT = re.compile(rf"{ETV_LABEL}\s*:?\s*({EURO_AMOUNT})", re.IGNORECASE)
+MISSING_ETV = r"(?:N\s*/\s*A|not\s+available)"
+LABEL_WITH_MISSING_ETV = re.compile(rf"{ETV_LABEL}\s*:?\s*{MISSING_ETV}", re.IGNORECASE)
+MISSING_ETV_ONLY = re.compile(MISSING_ETV, re.IGNORECASE)
 AMOUNT_ONLY = re.compile(EURO_AMOUNT, re.IGNORECASE)
 RANGE_SEPARATOR = re.compile(r"^(?:[–—−-]|to\b)", re.IGNORECASE)
 OTHER_VALUE_LABEL = re.compile(r"\b(?:ETV Range|(?:transfer|loan) fee)\b", re.IGNORECASE)
@@ -147,10 +150,16 @@ def extract_profile_etv(html):
             continue
 
         text = str(node).strip()
+        if LABEL_WITH_MISSING_ETV.fullmatch(text):
+            return None
+
         inline = LABEL_WITH_AMOUNT.fullmatch(text)
         if inline:
             amounts = [inline[1]]
         elif LABEL_ONLY.fullmatch(text):
+            _, following = _adjacent_content(node, before=False, within_label_block=True)
+            if MISSING_ETV_ONLY.fullmatch(following):
+                return None
             # FootballTransfers' profile header puts the amount just before the ETV label.
             amounts = [_nearby_etv_amount(node, before=direction) for direction in (True, False)]
         else:

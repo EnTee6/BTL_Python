@@ -95,6 +95,32 @@ export function makePlayerId(name: string, club: string): string {
 
 type InputRow = Record<string, unknown>;
 
+const EURO_ETV_NUMBER = /^(?:\d+(?:[.,]\d+)?\s*[KMB]|(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?(?:e[+-]?\d+)?)$/i;
+
+function parseEuroEtv(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string') return null;
+  const amount = value.trim().replace(/^(?:€|EUR)\s*|\s*(?:€|EUR)$/gi, '').replace(/^\+/, '');
+  if (!EURO_ETV_NUMBER.test(amount)) return null;
+  const parsed = parseNumericValue(/[KMB]$/i.test(amount) ? amount.replace(',', '.') : amount);
+  return parsed !== null && Number.isFinite(parsed) ? parsed : null;
+}
+
+function invalidEtvColumn(row: InputRow): string | undefined {
+  for (const [key, value] of Object.entries(row)) {
+    const column = COLUMN_ALIASES[key.trim()] ?? key.trim();
+    if (column !== 'etv_numeric' && column !== 'transfer_value' && column !== 'etv_currency') continue;
+    const text = String(value ?? '').trim().toLowerCase();
+    if (MISSING_TOKENS.has(text)) continue;
+    if (column === 'etv_currency' ? text !== 'eur' : parseEuroEtv(value) === null) return key;
+  }
+}
+
+function validateImportedEtv(row: InputRow, index: number): void {
+  const column = invalidEtvColumn(row);
+  if (column) throw new Error(`Bản ghi ${index + 1} có giá trị ở cột ${column} không hợp lệ. ETV phải là số tiền bằng EUR.`);
+}
+
 function canonicalColumns(raw: InputRow): InputRow {
   const mapped: InputRow = Object.create(null);
 
@@ -111,6 +137,7 @@ function canonicalColumns(raw: InputRow): InputRow {
 
 export function normalizePlayerRecord(raw: InputRow, fallbackIndex = 0): PlayerRecord {
   const mapped = canonicalColumns(raw);
+  const validEtv = !invalidEtvColumn(mapped);
   const playerName = String(mapped.player_name ?? `Player ${fallbackIndex + 1}`).trim();
   const club = String(mapped.club ?? 'Unknown').trim() || 'Unknown';
   const position = String(mapped.position ?? 'N/a').trim() || 'N/a';
@@ -145,17 +172,19 @@ export function normalizePlayerRecord(raw: InputRow, fallbackIndex = 0): PlayerR
 
     if (key === 'transfer_value') {
       const text = val === null || val === undefined ? '' : String(val).trim();
-      record.transfer_value = MISSING_TOKENS.has(text.toLowerCase()) ? null : text;
+      record.transfer_value = validEtv && !MISSING_TOKENS.has(text.toLowerCase()) ? text : null;
       continue;
     }
 
     if (key === 'etv_numeric') {
-      record.etv_numeric = parseNumericValue(val);
+      record.etv_numeric = validEtv ? parseEuroEtv(val) : null;
       continue;
     }
 
     if (NON_NUMERIC_FIELDS.has(key)) {
-      record[key] = val === null || val === undefined ? null : String(val);
+      record[key] = val === null || val === undefined || (key === 'etv_currency' && !validEtv)
+        ? null
+        : String(val);
       continue;
     }
 
@@ -164,7 +193,7 @@ export function normalizePlayerRecord(raw: InputRow, fallbackIndex = 0): PlayerR
 
   // Derive etv_numeric from transfer_value if missing
   if (record.etv_numeric === null && record.transfer_value) {
-    record.etv_numeric = parseNumericValue(record.transfer_value.replace(/^€\s*/, ''));
+    record.etv_numeric = parseEuroEtv(record.transfer_value);
   }
   // Format transfer_value from etv_numeric if missing
   if (!record.transfer_value && record.etv_numeric !== null && record.etv_numeric > 0) {
@@ -259,6 +288,7 @@ export function applyDatasetImport(
   rows: InputRow[],
   mode: 'merge' | 'replace',
 ): PlayerRecord[] {
+  rows.forEach(validateImportedEtv);
   if (mode === 'replace') {
     const players = rows.map((row, index) => normalizePlayerRecord(row, index));
     const error = getReplaceError(players);
@@ -304,63 +334,78 @@ export function formatEuroShort(value: number | null | undefined): string {
 }
 
 /**
- * RFC-4180 compliant lightweight CSV parser supporting quoted commas and UTF-8 BOM.
+ * Parse CSV with quoted fields, escaped quotes and an optional UTF-8 BOM.
  */
 export function parseCsvText(csvText: string): Record<string, string>[] {
   const cleanText = csvText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  const rows: string[][] = [];
+  const rows: { fields: string[]; line: number }[] = [];
   let currentRow: string[] = [];
   let currentField = '';
-  let inQuotes = false;
+  let fieldState: 'unquoted' | 'quoted' | 'closed' = 'unquoted';
+  let line = 1;
+  let rowStart = 1;
+
+  function finishRow() {
+    if (currentRow.length > 0 || currentField.trim() || fieldState === 'closed') {
+      currentRow.push(currentField);
+      rows.push({ fields: currentRow, line: rowStart });
+    }
+    currentRow = [];
+    currentField = '';
+    fieldState = 'unquoted';
+  }
 
   for (let i = 0; i < cleanText.length; i++) {
     const ch = cleanText[i];
-    const next = cleanText[i + 1];
 
-    if (inQuotes) {
-      if (ch === '"' && next === '"') {
+    if (fieldState === 'quoted') {
+      if (ch === '"' && cleanText[i + 1] === '"') {
         currentField += '"';
         i++;
       } else if (ch === '"') {
-        inQuotes = false;
+        fieldState = 'closed';
       } else {
         currentField += ch;
+        if (ch === '\n') line++;
       }
+    } else if (ch === ',') {
+      currentRow.push(currentField);
+      currentField = '';
+      fieldState = 'unquoted';
+    } else if (ch === '\n') {
+      finishRow();
+      rowStart = ++line;
+    } else if (fieldState === 'closed') {
+      if (ch.trim()) throw new Error(`Dòng CSV ${line} có ký tự sau dấu nháy đóng của ô.`);
+    } else if (ch === '"') {
+      if (currentField.trim()) throw new Error(`Dòng CSV ${line} có dấu nháy kép sai vị trí.`);
+      currentField = '';
+      fieldState = 'quoted';
     } else {
-      if (ch === '"') {
-        inQuotes = true;
-      } else if (ch === ',') {
-        currentRow.push(currentField);
-        currentField = '';
-      } else if (ch === '\n') {
-        currentRow.push(currentField);
-        if (currentRow.some((cell) => cell.trim() !== '')) {
-          rows.push(currentRow);
-        }
-        currentRow = [];
-        currentField = '';
-      } else {
-        currentField += ch;
-      }
+      currentField += ch;
     }
   }
 
-  if (currentField.length > 0 || currentRow.length > 0) {
-    currentRow.push(currentField);
-    if (currentRow.some((cell) => cell.trim() !== '')) {
-      rows.push(currentRow);
-    }
+  if (fieldState === 'quoted') throw new Error(`Dòng CSV ${rowStart} có dấu nháy kép chưa đóng.`);
+  finishRow();
+
+  if (rows.length === 0) return [];
+  const [header, ...data] = rows;
+  const headers = header.fields.map((name) => name.trim());
+  if (headers.some((name) => !name) || new Set(headers).size !== headers.length) {
+    throw new Error(`Dòng tiêu đề CSV ${header.line} có tên cột trống hoặc trùng.`);
   }
 
-  if (rows.length < 2) return [];
-  const headers = rows[0].map((h) => h.trim());
-  return rows.slice(1).map((cols) => {
-    const obj: Record<string, string> = {};
-    headers.forEach((h, idx) => {
-      if (h) obj[h] = (cols[idx] ?? '').trim();
-    });
-    return obj;
-  });
+  const records: Record<string, string>[] = [];
+  for (const { fields, line: recordLine } of data) {
+    if (fields.length !== headers.length) {
+      throw new Error(`Dòng CSV ${recordLine} có ${fields.length} cột trong khi tiêu đề có ${headers.length} cột.`);
+    }
+    if (fields.some((field) => field.trim())) {
+      records.push(Object.fromEntries(headers.map((name, index) => [name, fields[index].trim()])));
+    }
+  }
+  return records;
 }
 
 export interface ParsedImportPreview {
@@ -414,7 +459,7 @@ export function parseUploadedDataset(fileName: string, content: string): ParsedI
         };
       }
     } else {
-      rawObjects = parseCsvText(trimmed);
+      rawObjects = parseCsvText(content);
     }
 
     if (rawObjects.length === 0) {
@@ -450,6 +495,7 @@ export function parseUploadedDataset(fileName: string, content: string): ParsedI
         skipped++;
         return;
       }
+      validateImportedEtv(row, idx);
       validRows.push(row);
       records.push(normalizePlayerRecord(row, idx));
     });

@@ -58,6 +58,67 @@ test('ETV and its display label are updated together without borrowing old prove
   assert.equal(fromNumeric.valuation_date, '2025-05-01');
 });
 
+test('rejects malformed CSV instead of previewing partial or shifted data', () => {
+  const examples = [
+    ['name,team,goals\nFirst,Club A,5\nSecond,Club B,"7\nThird,Club C,2', /dòng CSV 3.*dấu nháy/i],
+    ['name,team,etv_numeric\nFirst,Club A,30,200,000', /dòng CSV 2.*5 cột.*3/i],
+    ['name,team,goals\nFirst,Club A', /dòng CSV 2.*2 cột.*3/i],
+    ['name,team,goals\n"First"A,Club A,5', /dòng CSV 2.*dấu nháy/i],
+    ['name,team,team\nFirst,Club A,Club B', /tiêu đề.*trùng/i],
+  ] as const;
+  for (const [csv, error] of examples) {
+    const preview = parseUploadedDataset('bad.csv', csv);
+    assert.match(preview.error ?? '', error);
+    assert.deepEqual(preview.records, []);
+    assert.equal(preview.validCount, 0);
+  }
+});
+
+test('accepts CSV quoting, trailing empty fields, blank lines and CRLF', () => {
+  const csv = '\uFEFFname,team,market_value,age\r\n\r\n"Player, ""First""","Club\r\nA","€30,200,000",\r\n';
+  const preview = parseUploadedDataset('valid.csv', csv);
+  assert.equal(preview.error, undefined);
+  assert.equal(preview.validCount, 1);
+  const [record] = applyDatasetImport([], preview.records, 'replace');
+  assert.equal(record.player_name, 'Player, "First"');
+  assert.equal(record.club, 'Club\nA');
+  assert.equal(record.etv_numeric, 30_200_000);
+  assert.equal(record.age, null);
+});
+
+test('accepts EUR-labeled and bare numeric ETV and rejects other currencies before importing', () => {
+  const key = { name: 'Mohamed Salah', team: 'Liverpool' };
+  for (const row of [
+    { ...key, market_value: '£40M' },
+    { ...key, market_value: '40M USD', etv_numeric: 40_000_000 },
+    { ...key, etv: '$40M' },
+    { ...key, etv_numeric: 40_000_000, etv_currency: 'GBP' },
+    { ...key, market_value: `EUR 1${'0'.repeat(305)}B` },
+  ]) {
+    const preview = parseUploadedDataset('foreign.json', JSON.stringify([row]));
+    assert.match(preview.error ?? '', /EUR/);
+    assert.deepEqual(preview.records, []);
+    assert.throws(() => applyDatasetImport([original], [row], 'merge'), /EUR/);
+    assert.throws(() => applyDatasetImport([], [row], 'replace'), /EUR/);
+  }
+  assert.match(
+    parseUploadedDataset('foreign.csv', 'name,team,market_value\nMohamed Salah,Liverpool,£40M').error ?? '',
+    /EUR/,
+  );
+  for (const row of [
+    { ...key, market_value: 'EUR 40M' },
+    { ...key, etv: '40,000,000 EUR' },
+    { ...key, etv_numeric: 40_000_000, etv_currency: 'eur' },
+    { ...key, etv_numeric: 40_000_000 },
+  ]) {
+    const preview = parseUploadedDataset('euros.json', JSON.stringify([row]));
+    assert.equal(preview.error, undefined);
+    assert.equal(preview.validEtvCount, 1);
+    assert.equal(applyDatasetImport([original], preview.records, 'merge')[0].etv_numeric, 40_000_000);
+  }
+  assert.equal(original.etv_numeric, 30_200_000);
+});
+
 test('replace normalizes only incoming rows, not the old dataset', () => {
   const rows = parseUploadedDataset('partial.csv', 'name,team,goals\nMohamed Salah,Liverpool,0').records;
   const [replaced, ...rest] = applyDatasetImport([original, unchanged], rows, 'replace');

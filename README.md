@@ -89,6 +89,13 @@ Khi Flask dừng, web vẫn cho phép tra cứu cầu thủ, nhập và kiểm t
   đổi. Chế độ thay thế chỉ dùng dữ liệu trong tệp mới và báo lỗi ở bước xem
   trước nếu có nhiều dòng cùng tên cầu thủ và CLB.
 
+CSV dùng dấu phẩy để phân cách cột. Đặt ô chứa dấu phẩy, dấu nháy kép hoặc
+xuống dòng trong cặp dấu nháy kép và viết dấu nháy kép bên trong ô thành
+`""`. Bước xem trước chặn tệp có dấu nháy sai, tiêu đề thiếu tên cột hoặc
+trùng tên cột, hay dòng có số cột khác tiêu đề. ETV nhập từ CSV hoặc JSON
+phải tính bằng EUR. Có thể ghi `€40M`, `EUR 40M` hoặc số thuần `40000000`.
+Số thuần được hiểu là EUR. Nếu có cột `etv_currency`, điền `EUR` hoặc để trống.
+
 Để tra cứu qua CLI khi Flask đang chạy, dùng `python source_code/api/lookup.py --name Salah --club Liverpool`. Hai bộ lọc được kết hợp; có thể thêm `--export` để lưu các dòng khớp. Không tìm thấy kết quả không phải lỗi hệ thống; khi API không sử dụng được, CLI trả mã khác 0.
 
 ## Dữ liệu và pipeline
@@ -103,8 +110,9 @@ Bộ dữ liệu mặc định giữ bản ghi có **hơn 90 phút thi đấu t�
   để trống.
 
 Bộ thu thập FootballTransfers tìm giá trị đơn gắn với nhãn `ETV` trên hồ sơ
-cầu thủ, bỏ qua khoảng ETV và phí chuyển nhượng. Nếu thiếu ETV hoặc có các
-giá trị mâu thuẫn, kết quả là `N/a`. Truy cập trực tiếp có thể trả HTTP 403.
+cầu thủ, bỏ qua khoảng ETV và phí chuyển nhượng. Nhãn ETV ghi `N/a` được
+giữ là giá trị thiếu ngay cả khi khối bên cạnh có giá. Nếu thiếu ETV hoặc có
+các giá trị mâu thuẫn, kết quả là `N/a`. Truy cập trực tiếp có thể trả HTTP 403.
 Để tái tạo kết quả phân tích, dùng dữ liệu đi kèm và chạy với `--skip-scrape`.
 
 | Lệnh chạy từ thư mục gốc | Khi nào dùng |
