@@ -12,6 +12,20 @@ Python để thống kê, định giá, phân cụm K-Means và trực quan hóa
 [Hướng dẫn demo và bảo vệ](docs/bao-ve.md) ·
 [Tải bộ dữ liệu demo offline gồm SQLite và JSON](docs/demo/epl-2024-25-offline.zip)
 
+## Giao diện minh họa
+
+**Tra cứu và so sánh cầu thủ**
+
+[![Dashboard tra cứu 502 bản ghi và so sánh Mohamed Salah, Luis Díaz, Cody Gakpo của Liverpool](docs/screenshots/player-comparison.png)](docs/screenshots/player-comparison.png)
+
+Ví dụ so sánh ba cầu thủ Liverpool trên bộ dữ liệu mặc định; có thể lọc theo CLB,
+vị trí và số phút thi đấu. Nhãn chưa có được hiển thị N/a.
+
+| Thống kê mô tả theo CLB | Phân cụm K-Means và PCA |
+|---|---|
+| [![Biểu đồ số bàn thắng trung bình theo CLB](docs/screenshots/team-statistics.png)](docs/screenshots/team-statistics.png) | [![Biểu đồ PCA 2D, Elbow và Silhouette trên 502 bản ghi](docs/screenshots/clustering-pca.png)](docs/screenshots/clustering-pca.png) |
+| So sánh chỉ số trung bình của các đội; số bàn thắng được tính trên các bản ghi đủ điều kiện. | Hai cụm khi K = 2, kết hợp đường cong Inertia và điểm Silhouette để đánh giá cách chia cụm. |
+
 ## Chạy ứng dụng
 
 Repo đã có sẵn dữ liệu mẫu. Sau khi cài các gói phụ thuộc, có thể chạy demo ngay
@@ -107,6 +121,14 @@ bước phân tích lỗi hoặc thiếu dữ liệu để tạo kết quả.
 Nhãn ETV được công bố ở nhiều ngày, còn các chỉ số thi đấu được tổng hợp cả mùa.
 Kết quả định giá mang tính hồi cứu trên mẫu nhỏ. Phương pháp, tham số và giới hạn
 được trình bày trong [hướng dẫn bảo vệ](docs/bao-ve.md).
+
+**Giao diện thử nghiệm hồi quy định giá**
+
+[![Ba mô hình hồi quy ETV, sai số trên sáu bản ghi giữ lại, độ quan trọng đặc trưng và mô phỏng What-If](docs/screenshots/player-valuation.png)](docs/screenshots/player-valuation.png)
+
+Thử nghiệm chỉ có 29/502 bản ghi mang nhãn ETV và sáu bản ghi giữ lại;
+R² của cả ba mô hình đều âm. Giá trị What-If là kết quả mô phỏng theo công thức
+tham chiếu, không phải phí chuyển nhượng hoặc dự báo đã được xác thực.
 
 [Xem bảng đánh giá mô hình](source_code/output/model_comparison.csv) ·
 [Xem độ quan trọng của đặc trưng](source_code/output/feature_importance.png) ·
