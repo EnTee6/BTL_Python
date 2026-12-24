@@ -96,6 +96,27 @@ class ProfileETVTests(unittest.TestCase):
         html = "<div><span><b>Current ETV</b></span><strong>€32M</strong></div>"
         self.assertEqual(extract_profile_etv(html), ("€32M", 32_000_000))
 
+    def test_missing_etv_in_a_sibling_block_rejects_the_previous_price(self):
+        html = """
+        <main><h1>Sample Forward</h1>
+          <div class="transfer-fee"><strong>€80M</strong></div>
+          <div class="valuation">
+            <div><span>ETV</span></div>
+            <div><span>N/a</span></div>
+          </div>
+        </main>
+        """
+        self.assertIsNone(extract_profile_etv(html))
+
+    def test_missing_value_outside_the_etv_card_does_not_hide_its_price(self):
+        html = """
+        <main><h1>Sample Forward</h1>
+          <div class="valuation"><div>€32M</div><div><span>ETV</span></div></div>
+          <div class="unrelated"><span>N/a</span></div>
+        </main>
+        """
+        self.assertEqual(extract_profile_etv(html), ("€32M", 32_000_000))
+
     def test_conflicting_explicit_values_are_unavailable(self):
         html = "<p>Current ETV: €32M</p><p>Current ETV: €55M</p>"
         self.assertIsNone(extract_profile_etv(html))

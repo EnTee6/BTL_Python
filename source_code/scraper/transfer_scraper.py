@@ -102,9 +102,9 @@ def _node_text(node):
     return node.get_text(" ", strip=True) if isinstance(node, Tag) else str(node).strip()
 
 
-def _adjacent_content(node, *, before, within_label_block=False):
+def _adjacent_content(node, *, before, within_label_block=False, stop_at=None):
     """Find the neighboring content, climbing through wrappers only while the side is empty."""
-    while node is not None and node.name not in CONTENT_BOUNDARIES:
+    while node is not None and node is not stop_at and node.name not in CONTENT_BOUNDARIES:
         if within_label_block and node.name not in LABEL_FIRST_WRAPPERS:
             break
         siblings = node.previous_siblings if before else node.next_siblings
@@ -158,6 +158,11 @@ def extract_profile_etv(html):
             amounts = [inline[1]]
         elif LABEL_ONLY.fullmatch(text):
             _, following = _adjacent_content(node, before=False, within_label_block=True)
+            if not following:
+                previous, amount = _adjacent_content(node, before=True)
+                if previous is not None and AMOUNT_ONLY.fullmatch(amount):
+                    # Check sibling blocks inside the scope shared with the preceding price.
+                    _, following = _adjacent_content(node, before=False, stop_at=previous.parent)
             if MISSING_ETV_ONLY.fullmatch(following):
                 return None
             # FootballTransfers' profile header puts the amount just before the ETV label.
