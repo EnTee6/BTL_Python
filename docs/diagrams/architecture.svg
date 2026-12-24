@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1230 665" width="1230" height="665" role="img" aria-labelledby="title description">
+  <title id="title">Kiến trúc phân tích Ngoại hạng Anh</title>
+  <desc id="description">Bản lưu đi qua trình nhập dữ liệu vào SQLite và xuất JSON. Pipeline đọc SQLite để xuất báo cáo. React gọi Express và Flask. Pipeline và Flask dùng cùng các hàm phân tích Python.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="#4d6d87"/></marker></defs>
+  <rect width="1230" height="665" rx="20" fill="#f3f7fb"/>
+  <g font-family="'Segoe UI',Arial,sans-serif">
+<text x="58" y="50" font-size="30" font-weight="700" fill="#102e46">Kiến trúc phân tích Ngoại hạng Anh</text>
+<text x="58" y="78" font-size="17" font-weight="400" fill="#34465c">Mùa 2024–2025 · Nhập dữ liệu, phân tích ngoại tuyến và phục vụ dashboard</text>
+<rect x="58" y="107" width="248" height="98" rx="14" fill="#fff" stroke="#cbd8e5" stroke-width="1.5"/><text x="75" y="137" font-size="18" font-weight="700" fill="#123c53">Nguồn dữ liệu</text><text x="75" y="162" font-size="15" font-weight="400" fill="#34465c">Bản lưu FBref mùa 2024–25</text><text x="75" y="184" font-size="15" font-weight="400" fill="#34465c">CSV ETV FootballTransfers</text>
+<rect x="363" y="107" width="230" height="98" rx="14" fill="#fff" stroke="#cbd8e5" stroke-width="1.5"/><text x="380" y="137" font-size="18" font-weight="700" fill="#123c53">import_season.py</text><text x="380" y="162" font-size="15" font-weight="400" fill="#34465c">Chuẩn hóa và lọc &gt; 90 phút</text><text x="380" y="184" font-size="15" font-weight="400" fill="#34465c">Cập nhật theo cầu thủ và CLB</text>
+<rect x="652" y="107" width="198" height="98" rx="14" fill="#e8f5f4" stroke="#cbd8e5" stroke-width="1.5"/><text x="669" y="137" font-size="18" font-weight="700" fill="#123c53">SQLite</text><text x="669" y="162" font-size="15" font-weight="400" fill="#34465c">player_stats</text><text x="669" y="184" font-size="15" font-weight="400" fill="#34465c">transfer_values</text>
+<rect x="924" y="107" width="248" height="98" rx="14" fill="#e8f5f4" stroke="#cbd8e5" stroke-width="1.5"/><text x="941" y="137" font-size="18" font-weight="700" fill="#123c53">JSON mặc định</text><text x="941" y="162" font-size="15" font-weight="400" fill="#34465c">Xuất từ SQLite</text><text x="941" y="184" font-size="15" font-weight="400" fill="#34465c">Dữ liệu ban đầu của web</text>
+<path d="M306 156H363" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M593 156H652" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M850 156H924" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M751 205V251H182V318" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M478 251V318" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M1048 205V318" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="1082" y="254" font-size="14" font-weight="400" fill="#34465c">Nạp ban đầu</text>
+<text x="490" y="277" font-size="14" font-weight="400" fill="#34465c">Tra cứu SQLite</text>
+<rect x="58" y="318" width="248" height="98" rx="14" fill="#fff5e6" stroke="#cbd8e5" stroke-width="1.5"/><text x="75" y="348" font-size="18" font-weight="700" fill="#59401b">Pipeline Python</text><text x="75" y="373" font-size="15" font-weight="400" fill="#34465c">run.py --skip-scrape</text><text x="75" y="395" font-size="15" font-weight="400" fill="#34465c">Phân tích dữ liệu SQLite</text>
+<rect x="363" y="318" width="230" height="98" rx="14" fill="#e8f5f4" stroke="#cbd8e5" stroke-width="1.5"/><text x="380" y="348" font-size="18" font-weight="700" fill="#123c53">Flask</text><text x="380" y="373" font-size="15" font-weight="400" fill="#34465c">Tra cứu và nhận yêu cầu</text><text x="380" y="395" font-size="15" font-weight="400" fill="#34465c">phân tích từ Express</text>
+<rect x="652" y="318" width="198" height="98" rx="14" fill="#fff" stroke="#cbd8e5" stroke-width="1.5"/><text x="669" y="348" font-size="18" font-weight="700" fill="#123c53">Express</text><text x="669" y="373" font-size="15" font-weight="400" fill="#34465c">Phục vụ web</text><text x="669" y="395" font-size="15" font-weight="400" fill="#34465c">Chuyển tiếp API</text>
+<rect x="924" y="318" width="248" height="98" rx="14" fill="#fff" stroke="#cbd8e5" stroke-width="1.5"/><text x="941" y="348" font-size="18" font-weight="700" fill="#123c53">React</text><text x="941" y="373" font-size="15" font-weight="400" fill="#34465c">Dashboard và tra cứu</text><text x="941" y="395" font-size="15" font-weight="400" fill="#34465c">Nhận CSV/JSON người dùng</text>
+<path d="M924 363H850" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M652 363H593" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<text x="886" y="349" font-size="12" font-weight="700" fill="#34465c" text-anchor="middle">POST</text>
+<text x="622" y="349" font-size="12" font-weight="700" fill="#34465c" text-anchor="middle">API</text>
+<path d="M182 416V532" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M240 416V480H419V532" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<path d="M531 416V532" fill="none" stroke="#4d6d87" stroke-width="2.2" marker-end="url(#arrow)"/>
+<rect x="58" y="532" width="248" height="90" rx="14" fill="#fff5e6" stroke="#cbd8e5" stroke-width="1.5"/><text x="75" y="562" font-size="18" font-weight="700" fill="#59401b">Tệp báo cáo</text><text x="75" y="587" font-size="15" font-weight="400" fill="#34465c">CSV thống kê và đánh giá</text><text x="75" y="609" font-size="15" font-weight="400" fill="#34465c">PNG biểu đồ và PCA</text>
+<rect x="363" y="532" width="487" height="90" rx="14" fill="#e8f5f4" stroke="#cbd8e5" stroke-width="1.5"/><text x="380" y="562" font-size="18" font-weight="700" fill="#123c53">Các hàm phân tích Python dùng chung</text><text x="380" y="587" font-size="15" font-weight="400" fill="#34465c">Thống kê CLB · định giá · K-Means · PCA</text><text x="380" y="609" font-size="15" font-weight="400" fill="#34465c">Dashboard gửi tập dữ liệu đang mở khi cần phân tích</text>
+  </g>
+</svg>

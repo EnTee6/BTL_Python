@@ -153,3 +153,8 @@ Hai trục PCA đầu giải thích khoảng 76,0% phương sai, ba trục đầ
 - [So sánh K](source_code/output/clustering_metrics.csv) · [Elbow và Silhouette](source_code/output/elbow_silhouette.png)
 - [Hồ sơ các cụm](source_code/output/cluster_profiles.csv) · [Nhãn cụm và tọa độ PCA](source_code/output/player_clusters.csv)
 - [PCA 2D](source_code/output/pca_2d_scatter.png) · [PCA 3D](source_code/output/pca_3d_scatter.png)
+
+## Chuẩn bị bảo vệ
+
+Mở [hướng dẫn bảo vệ](docs/bao-ve.md) để xem kịch bản demo, sơ đồ hệ thống, tham số
+mô hình và cách tái tạo kết quả. [Tải bản sao SQLite và JSON cho demo offline](docs/demo/epl-2024-25-offline.zip).
